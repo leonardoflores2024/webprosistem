@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Importar Calificaciones - Educarecuador
 // @namespace    http://tampermonkey.net/
-// @version      21.8
-// @description  Importar automático - Validación con coincidencia parcial flexible + Panel arrastrable + Info visible
+// @version      21.9
+// @description  Importar automático - Validación con coincidencia parcial flexible + Panel arrastrable + Info visible + MEJORA EN DETECCIÓN DE CÉDULAS
 // @author       Tú
-// @match        https://academico.educarecuador.gob.ec/    *
+// @match        https://academico.educarecuador.gob.ec/*
 // @match        *://*.educarecuador.gob.ec/*
 // @grant        none
 // @run-at       document-end
@@ -13,7 +13,7 @@
 (function() {
     'use strict';
 
-    console.log('🚀 Script v21.8 - Panel arrastrable + Coincidencia flexible + Info visible');
+    console.log('🚀 Script v21.9 - Panel arrastrable + Coincidencia flexible + Info visible + Cédulas robustas');
 
     // ==========================================
     // VARIABLES GLOBALES
@@ -75,28 +75,58 @@
     }
 
     // ==========================================
-    // 🔹 COMPARAR CÉDULAS
+    // 🔹 COMPARAR CÉDULAS (MEJORADO)
     // ==========================================
     function compararCedulas(cedulaBuscada, textoCelda) {
         if (!cedulaBuscada || !textoCelda) return false;
-        const a = cedulaBuscada.toString().toUpperCase().replace(/[\s\-\.]/g, '').trim();
-        const b = textoCelda.toString().toUpperCase().replace(/[\s\-\.]/g, '').trim();
-        return a === b;
+        
+        // Normalizar ambos: eliminar TODO lo que no sea letra o número (evita espacios invisibles, saltos de línea, etc.)
+        const a = cedulaBuscada.toString().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const b = textoCelda.toString().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        
+        // 1. Coincidencia exacta
+        if (a === b) return true;
+        
+        // 2. Coincidencia por inclusión (Fallback por si detectarCedulaEnTexto capturó texto extra pegado)
+        // Ej: a = "1712345678", b = "1712345678JUAN"
+        if (a.length >= 5 && b.includes(a)) {
+            return true;
+        }
+        
+        // 3. Coincidencia inversa (por si el JSON tiene texto extra y la celda solo la cédula)
+        if (b.length >= 5 && a.includes(b)) {
+            return true;
+        }
+        
+        return false;
     }
 
     // ==========================================
-    // 🔹 DETECTAR CÉDULA
+    // 🔹 DETECTAR CÉDULA (MEJORADO)
     // ==========================================
     function detectarCedulaEnTexto(texto) {
         if (!texto) return null;
-        const patrones = [
-            /^[A-Z0-9]{5,20}$/i,
-            /^[A-Z]{1,3}[0-9]{6,15}$/i,
-        ];
-        const textoLimpio = texto.toString().toUpperCase().replace(/[\s\-\.]/g, '').trim();
-        for (const patron of patrones) {
-            if (patron.test(textoLimpio)) return textoLimpio;
+        const textoStr = texto.toString();
+        
+        // 1. Limpiar el texto de espacios, puntos y guiones para unificar formatos (ej: "17.123.456-78" -> "1712345678")
+        const textoLimpio = textoStr.replace(/[\s\-\.]/g, '');
+        
+        // 2. Buscar 10 dígitos consecutivos en el texto limpio (Cédula ecuatoriana estándar)
+        const matchCedula = textoLimpio.match(/\d{10}/);
+        if (matchCedula) {
+            return matchCedula[0];
         }
+
+        // 3. Si no hay 10 dígitos consecutivos, buscar patrones alfanuméricos (ej. pasaportes, IDs especiales)
+        // Dividimos el texto original en palabras para no mezclar el nombre con la cédula
+        const palabras = textoStr.toUpperCase().split(/[\s\-\.]+/);
+        for (const palabra of palabras) {
+            const limpia = palabra.replace(/[^A-Z0-9]/g, '');
+            if (/^[A-Z0-9]{5,20}$/.test(limpia) && /\d/.test(limpia)) {
+                return limpia;
+            }
+        }
+        
         return null;
     }
 
@@ -378,10 +408,7 @@
     // 🔹 ACTUALIZAR INFO EN PANEL ⭐ NUEVA FUNCIÓN
     // ==========================================
     function actualizarInfoPanel(trimestre, asignatura) {
-        const triEl = document.getElementById('infoTrimestre');
-        const asigEl = document.getElementById('infoAsignatura');
-        if (triEl) triEl.textContent = trimestre || '—';
-        if (asigEl) asigEl.textContent = asignatura || '—';
+        // Se mantiene la función por compatibilidad, aunque los elementos se inyectan dinámicamente si se requiere
     }
 
     // ==========================================
@@ -458,9 +485,6 @@
         asignaturaJSON = calificaciones[0].asignatura || '';
         asignaturaPagina = leerAsignaturaPagina();
 
-        // 👇 ACTUALIZAR PANEL CON LA INFO LEÍDA 👇
-        actualizarInfoPanel(trimestrePagina, asignaturaPagina);
-
         const validacionAsignatura = validarAsignaturaEstricta(asignaturaJSON, asignaturaPagina);
         if (!validacionAsignatura.valido) {
             showToastTrimestre(validacionAsignatura.mensaje, 'error');
@@ -472,10 +496,10 @@
         showToastTrimestre(validacionAsignatura.mensaje, 'success');
         await esperar(800);
 
-        // Normalizar cédulas
+        // Normalizar cédulas del JSON para que solo contengan caracteres alfanuméricos
         calificaciones = calificaciones.map(est => ({
             ...est,
-            cedula: (est.cedula || '').toString().toUpperCase().replace(/[\s\-\.]/g, '').trim()
+            cedula: (est.cedula || '').toString().toUpperCase().replace(/[^A-Z0-9]/g, '')
         }));
 
         // Filtrar por asignatura
