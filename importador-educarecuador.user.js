@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Importar Calificaciones - Educarecuador
 // @namespace    http://tampermonkey.net/
-// @version      21.9
-// @description  Importar automático - Validación con coincidencia parcial flexible + Panel arrastrable + Info visible + MEJORA EN DETECCIÓN DE CÉDULAS
+// @version      21.10
+// @description  Importar automático - Validación con coincidencia parcial flexible + Panel arrastrable + Info visible + FIX BLUR
 // @author       Tú
 // @match        https://academico.educarecuador.gob.ec/*
 // @match        *://*.educarecuador.gob.ec/*
@@ -13,7 +13,7 @@
 (function() {
     'use strict';
 
-    console.log('🚀 Script v21.9 - Panel arrastrable + Coincidencia flexible + Info visible + Cédulas robustas');
+    console.log('🚀 Script v21.10 - FIX BLUR + Coincidencia flexible + Info visible + Cédulas robustas');
 
     // ==========================================
     // VARIABLES GLOBALES
@@ -80,23 +80,12 @@
     function compararCedulas(cedulaBuscada, textoCelda) {
         if (!cedulaBuscada || !textoCelda) return false;
         
-        // Normalizar ambos: eliminar TODO lo que no sea letra o número (evita espacios invisibles, saltos de línea, etc.)
         const a = cedulaBuscada.toString().toUpperCase().replace(/[^A-Z0-9]/g, '');
         const b = textoCelda.toString().toUpperCase().replace(/[^A-Z0-9]/g, '');
         
-        // 1. Coincidencia exacta
         if (a === b) return true;
-        
-        // 2. Coincidencia por inclusión (Fallback por si detectarCedulaEnTexto capturó texto extra pegado)
-        // Ej: a = "1712345678", b = "1712345678JUAN"
-        if (a.length >= 5 && b.includes(a)) {
-            return true;
-        }
-        
-        // 3. Coincidencia inversa (por si el JSON tiene texto extra y la celda solo la cédula)
-        if (b.length >= 5 && a.includes(b)) {
-            return true;
-        }
+        if (a.length >= 5 && b.includes(a)) return true;
+        if (b.length >= 5 && a.includes(b)) return true;
         
         return false;
     }
@@ -108,17 +97,13 @@
         if (!texto) return null;
         const textoStr = texto.toString();
         
-        // 1. Limpiar el texto de espacios, puntos y guiones para unificar formatos (ej: "17.123.456-78" -> "1712345678")
         const textoLimpio = textoStr.replace(/[\s\-\.]/g, '');
         
-        // 2. Buscar 10 dígitos consecutivos en el texto limpio (Cédula ecuatoriana estándar)
         const matchCedula = textoLimpio.match(/\d{10}/);
         if (matchCedula) {
             return matchCedula[0];
         }
 
-        // 3. Si no hay 10 dígitos consecutivos, buscar patrones alfanuméricos (ej. pasaportes, IDs especiales)
-        // Dividimos el texto original en palabras para no mezclar el nombre con la cédula
         const palabras = textoStr.toUpperCase().split(/[\s\-\.]+/);
         for (const palabra of palabras) {
             const limpia = palabra.replace(/[^A-Z0-9]/g, '');
@@ -151,17 +136,8 @@
         const jsonNorm = normalizarTexto(asignaturaJSON);
         const paginaNorm = normalizarTexto(asignaturaPagina);
 
-        console.log('🔍 Validación flexible:');
-        console.log('  JSON:', jsonNorm);
-        console.log('  Página:', paginaNorm);
+        if (paginaNorm.includes(jsonNorm)) return true;
 
-        // ✅ MÉTODO 1: Coincidencia directa (includes)
-        if (paginaNorm.includes(jsonNorm)) {
-            console.log('  ✅ Coincidencia directa');
-            return true;
-        }
-
-        // ✅ MÉTODO 2: Coincidencia por palabras clave
         const palabrasJSON = jsonNorm.split(' ').filter(p => p.length > 2);
         const palabrasPagina = paginaNorm.split(' ');
 
@@ -173,15 +149,8 @@
         });
 
         const porcentaje = coincidencias / palabrasJSON.length;
-        console.log(`  📊 Coincidencias: ${coincidencias}/${palabrasJSON.length} (${Math.round(porcentaje * 100)}%)`);
+        if (porcentaje >= 0.7) return true;
 
-        // ✅ Si al menos 70% de las palabras coinciden
-        if (porcentaje >= 0.7) {
-            console.log('  ✅ Coincidencia por palabras clave');
-            return true;
-        }
-
-        console.log('  ❌ No hay coincidencia suficiente');
         return false;
     }
 
@@ -205,14 +174,10 @@
     // ==========================================
     function leerAsignaturaPagina() {
         const legend = document.querySelector('legend.scheduler-border');
-        if (legend && legend.textContent.trim().length > 3) {
-            return legend.textContent.trim();
-        }
+        if (legend && legend.textContent.trim().length > 3) return legend.textContent.trim();
 
         const legendGeneral = document.querySelector('legend');
-        if (legendGeneral && legendGeneral.textContent.trim().length > 3) {
-            return legendGeneral.textContent.trim();
-        }
+        if (legendGeneral && legendGeneral.textContent.trim().length > 3) return legendGeneral.textContent.trim();
 
         return '';
     }
@@ -221,9 +186,7 @@
     // 🔹 VALIDAR TRIMESTRES
     // ==========================================
     function validarTrimestres(trimestreJSON, trimestrePagina) {
-        if (!trimestreJSON || !trimestrePagina) {
-            return { valido: false, mensaje: '⚠️ No se detectó el trimestre' };
-        }
+        if (!trimestreJSON || !trimestrePagina) return { valido: false, mensaje: '⚠️ No se detectó el trimestre' };
         const numeroJSON = trimestreJSON.match(/\d+/)?.[0] || '';
         const numeroPagina = trimestrePagina.match(/\d+/)?.[0] || '';
         if (numeroJSON && numeroPagina && numeroJSON === numeroPagina) {
@@ -254,7 +217,7 @@
     }
 
     // ==========================================
-    // 🔹 ARRASTRAR PANEL (CORREGIDO)
+    // 🔹 ARRASTRAR PANEL
     // ==========================================
     function hacerArrastrable() {
         const panel = document.getElementById('importador-educarecuador');
@@ -284,14 +247,11 @@
 
         document.addEventListener('mousemove', function(e) {
             if (!isDragging) return;
-
             const deltaX = e.clientX - startX;
             const deltaY = e.clientY - startY;
-
             panel.style.left = (initialLeft + deltaX) + 'px';
             panel.style.top = (initialTop + deltaY) + 'px';
             panel.style.right = 'auto';
-
             e.preventDefault();
         });
 
@@ -306,7 +266,7 @@
     }
 
     // ==========================================
-    // 🔹 CREAR PANEL ⭐ ACTUALIZADO
+    // 🔹 CREAR PANEL
     // ==========================================
     function crearBotonFlotante() {
         if (document.getElementById('importador-educarecuador')) return;
@@ -326,7 +286,6 @@
                         2. Inicie Sesión con sus credenciales <br>
                         3. Aperture la asignatura, seleccione trimestre y edite registro<br>
                     </div>
-
                     <button id="btnIniciarImport" style="width: 100%; padding: 12px; background: #ffc107; color: #212529; border: none; border-radius: 6px; font-weight: 600; font-size: 15px; cursor: pointer; margin-bottom: 10px;">▶ INICIAR COPIADO</button>
                     <button id="btnContinuar" style="width: 100%; padding: 12px; background: #0d6efd; color: white; border: none; border-radius: 6px; font-weight: 600; font-size: 15px; cursor: pointer; margin-bottom: 10px; display: none;">⏭ CONTINUAR</button>
                     <button id="btnFinalizar" style="width: 100%; padding: 12px; background: #dc3545; color: white; border: none; border-radius: 6px; font-weight: 600; font-size: 15px; cursor: pointer; margin-bottom: 10px; display: none;">PROCESO FINALIZADO</button>
@@ -359,7 +318,7 @@
     }
 
     // ==========================================
-    // 🔹 TOAST
+    // 🔹 TOAST Y ESTADOS
     // ==========================================
     function showToastTrimestre(mensaje, tipo = 'error') {
         const toast = document.createElement('div');
@@ -405,71 +364,34 @@
     }
 
     // ==========================================
-    // 🔹 ACTUALIZAR INFO EN PANEL ⭐ NUEVA FUNCIÓN
-    // ==========================================
-    function actualizarInfoPanel(trimestre, asignatura) {
-        // Se mantiene la función por compatibilidad, aunque los elementos se inyectan dinámicamente si se requiere
-    }
-
-    // ==========================================
     // 🔹 VALIDAR ASIGNATURA
     // ==========================================
     function validarAsignaturaEstricta(asignaturaJSON, asignaturaPagina) {
-        if (!asignaturaJSON) {
-            return { valido: true, mensaje: '⚠️ Sin asignatura en JSON' };
-        }
-
-        if (!asignaturaPagina) {
-            return { valido: false, mensaje: `❌ ASIGNATURA NO DETECTADA EN PÁGINA` };
-        }
-
+        if (!asignaturaJSON) return { valido: true, mensaje: '⚠️ Sin asignatura en JSON' };
+        if (!asignaturaPagina) return { valido: false, mensaje: `❌ ASIGNATURA NO DETECTADA EN PÁGINA` };
         if (!coincideAsignatura(asignaturaJSON, asignaturaPagina)) {
             const jsonNorm = normalizarTexto(asignaturaJSON);
             const paginaNorm = normalizarTexto(asignaturaPagina);
-            return {
-                valido: false,
-                mensaje: `❌ NO COINCIDEN LAS ASIGNATURAS: "${jsonNorm}" | Página: "${paginaNorm}"`
-            };
+            return { valido: false, mensaje: `❌ NO COINCIDEN LAS ASIGNATURAS: "${jsonNorm}" | Página: "${paginaNorm}"` };
         }
-
         return { valido: true, mensaje: `✅ Asignatura válida (coincidencia flexible)` };
     }
 
     // ==========================================
-    // 🔹 INICIAR IMPORTACIÓN ⭐ ACTUALIZADO
+    // 🔹 INICIAR IMPORTACIÓN
     // ==========================================
     async function iniciarImportacionAuto() {
         let texto = '';
         try {
-            if (navigator.clipboard?.readText)
-                texto = await navigator.clipboard.readText();
-        } catch (e) {
-            console.log('⚠️ No se pudo leer portapapeles');
-        }
+            if (navigator.clipboard?.readText) texto = await navigator.clipboard.readText();
+        } catch (e) { console.log('⚠️ No se pudo leer portapapeles'); }
 
-        if (!texto || texto.trim() === '') {
-            alert('❌ Copie calificaciones primero');
-            return;
-        }
+        if (!texto || texto.trim() === '') { alert('❌ Copie calificaciones primero'); return; }
 
-        try {
-            calificaciones = JSON.parse(texto);
-        } catch (e) {
-            alert('❌ Error: ' + e.message);
-            return;
-        }
+        try { calificaciones = JSON.parse(texto); } catch (e) { alert('❌ Error: ' + e.message); return; }
+        if (!calificaciones?.length) { alert('❌ No hay datos'); return; }
+        if (!calificaciones[0].cedula) { alert('❌ Falta campo "cedula"'); return; }
 
-        if (!calificaciones?.length) {
-            alert('❌ No hay datos');
-            return;
-        }
-
-        if (!calificaciones[0].cedula) {
-            alert('❌ Falta campo "cedula"');
-            return;
-        }
-
-        // Validar trimestre
         trimestreJSON = calificaciones[0].trimestre || '';
         trimestrePagina = leerTrimestrePagina();
         const validacionTrimestre = validarTrimestres(trimestreJSON, trimestrePagina);
@@ -481,10 +403,8 @@
         showToastTrimestre(validacionTrimestre.mensaje, 'success');
         await esperar(800);
 
-        // Validar asignatura (COINCIDENCIA FLEXIBLE)
         asignaturaJSON = calificaciones[0].asignatura || '';
         asignaturaPagina = leerAsignaturaPagina();
-
         const validacionAsignatura = validarAsignaturaEstricta(asignaturaJSON, asignaturaPagina);
         if (!validacionAsignatura.valido) {
             showToastTrimestre(validacionAsignatura.mensaje, 'error');
@@ -496,27 +416,18 @@
         showToastTrimestre(validacionAsignatura.mensaje, 'success');
         await esperar(800);
 
-        // Normalizar cédulas del JSON para que solo contengan caracteres alfanuméricos
         calificaciones = calificaciones.map(est => ({
             ...est,
             cedula: (est.cedula || '').toString().toUpperCase().replace(/[^A-Z0-9]/g, '')
         }));
 
-        // Filtrar por asignatura
         if (validacionAsignaturaActiva && asignaturaPagina) {
             const antes = calificaciones.length;
-            calificaciones = calificaciones.filter(est =>
-                est.asignatura && coincideAsignatura(est.asignatura, asignaturaPagina)
-            );
+            calificaciones = calificaciones.filter(est => est.asignatura && coincideAsignatura(est.asignatura, asignaturaPagina));
             console.log(`📚 Filtrado: ${antes} → ${calificaciones.length}`);
-
-            if (calificaciones.length === 0) {
-                alert('❌ Sin datos para esta asignatura');
-                return;
-            }
+            if (calificaciones.length === 0) { alert('❌ Sin datos para esta asignatura'); return; }
         }
 
-        // Iniciar proceso
         paginaActual = 1;
         procesoPausado = false;
         autoPaginacionActiva = true;
@@ -590,24 +501,22 @@
     }
 
     // ==========================================
-    // 🔹 ESCRIBIR NOTA ⭐ (CORREGIDO - LÓGICA SIMPLIFICADA)
+    // 🔹 ESCRIBIR NOTA ⭐ (CORREGIDO CON BLUR)
     // ==========================================
     async function escribirNotaConFila(estudiante, fila) {
-        // ⭐ NUEVA LÓGICA: Solo migrar si nota > 0
-        if (estudiante.nota === null ||
-            estudiante.nota === undefined ||
-            estudiante.nota === '' ||
-            Number(estudiante.nota) <= 0) {
+        // Busca en 'nota' o en 'trim1' por seguridad
+        let valorNota = estudiante.nota !== undefined ? estudiante.nota : estudiante.trim1;
 
-            console.log('⚪ Nota 0 o menor - NO se migra (casillero sin cambios)');
+        if (valorNota === null || valorNota === undefined || valorNota === '' || Number(String(valorNota).replace(',', '.')) <= 0) {
+            console.log('⚪ Nota 0, vacía o no válida - NO se migra');
             fila.style.background = '#d1e7dd';
             return { exito: true, fila: fila };
         }
 
-        // CÓDIGO ORIGINAL - SIN CAMBIOS (solo para notas > 0)
         fila.style.background = '#fff3cd';
         const inputs = fila.querySelectorAll('input[type="text"], input[type="number"]');
         let inputNota = inputs.length > 0 ? inputs[inputs.length - 1] : null;
+        
         if (!inputNota) {
             fila.style.background = '';
             return { exito: false, fila: null };
@@ -617,7 +526,9 @@
         inputNota.value = '';
         await esperar(50);
 
-        const notaStr = estudiante.nota.toString();
+        // ⭐ CLAVE: Reemplazar coma por punto ANTES de escribir
+        const notaStr = String(valorNota).replace(',', '.');
+        
         for (const char of notaStr) {
             inputNota.value += char;
             await esperar(15);
@@ -625,7 +536,10 @@
 
         inputNota.dispatchEvent(new Event('input', { bubbles: true }));
         inputNota.dispatchEvent(new Event('change', { bubbles: true }));
-        await esperar(100);
+        
+        // ⭐ CORRECCIÓN CRÍTICA: Forzar blur para que el framework registre el valor
+        inputNota.blur();
+        await esperar(300);
 
         fila.style.background = '#d1e7dd';
         return { exito: true, fila: fila };
@@ -642,10 +556,10 @@
                 );
             if (btnGuardar) {
                 btnGuardar.click();
-                await esperar(1200);
+                await esperar(1500); // Tiempo aumentado para el servidor
                 await cerrarModalConfirmacion();
             }
-            await esperar(200);
+            await esperar(300);
         }
         filasPendientesGuardar = [];
     }
