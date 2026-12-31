@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Importar Calificaciones - Educarecuador
 // @namespace    http://tampermonkey.net/
-// @version      22.0
-// @description  Importar automático - Validación con coincidencia parcial flexible + Panel arrastrable + Info visible + FIX BLUR + SOPORTE LETRAS (A+,B-,etc) + GUARDADO AUTOMÁTICO SIN CONFIRMACIÓN
+// @version      21.12
+// @description  Importar automático - Validación con coincidencia parcial flexible + Panel arrastrable + Info visible + FIX BLUR + SOPORTE LETRAS (A+,B-,etc) + CONFIRMACIÓN AUTOMÁTICA "SÍ, GUARDAR"
 // @author       Tú
 // @match        https://academico.educarecuador.gob.ec/*
 // @match        *://*.educarecuador.gob.ec/*
@@ -13,7 +13,7 @@
 (function() {
     'use strict';
 
-    console.log('🚀 Script v22.0 - GUARDADO AUTOMÁTICO FORZADO');
+    console.log('🚀 Script v21.12 - CONFIRMACIÓN AUTOMÁTICA "SÍ, GUARDAR"');
 
     // ==========================================
     // VARIABLES GLOBALES
@@ -34,7 +34,6 @@
     let asignaturaPagina = '';
     let asignaturaJSON = '';
     let validacionAsignaturaActiva = false;
-    let modalObserver = null; // Observer para detectar modales automáticamente
 
     // ==========================================
     // 🔹 INYECTAR CSS
@@ -47,163 +46,32 @@
             .modal-guardado, [class*="guardado"], [class*="saved"] {
                 display: none !important;
             }
-            /* Ocultar backdrop del modal de confirmación */
-            .modal-backdrop.show {
-                opacity: 0 !important;
-            }
         `;
         document.head.appendChild(estilo);
     }
 
     // ==========================================
-    // 🔹 OBSERVER MODAL - DETECCIÓN AUTOMÁTICA
+    // 🔹 OBSERVER MODAL (ORIGINAL SIMPLE)
     // ==========================================
     function iniciarObserverModal() {
-        // Cancelar observer anterior si existe
-        if (modalObserver) {
-            modalObserver.disconnect();
-        }
-
-        modalObserver = new MutationObserver((mutations) => {
+        const observer = new MutationObserver((mutations) => {
             mutations.forEach((mutation) => {
                 mutation.addedNodes.forEach((node) => {
                     if (node.nodeType === 1) {
-                        detectarYCerrarModal(node);
+                        ocultarSiEsModalGuardado(node);
                     }
                 });
             });
         });
-
-        modalObserver.observe(document.body, { childList: true, subtree: true });
-        console.log('✅ Observer de modales activado');
+        observer.observe(document.body, { childList: true, subtree: true });
     }
 
-    function detectarYCerrarModal(elemento) {
+    function ocultarSiEsModalGuardado(elemento) {
         if (!elemento || !elemento.textContent) return;
-
         const texto = elemento.textContent.toLowerCase();
-
-        // Detectar modal de confirmación "¿Estás seguro?"
-        if (texto.includes('estás seguro') || texto.includes('quieres guardar')) {
-            console.log('🔍 Modal de confirmación detectado, cerrando automáticamente...');
-            setTimeout(() => {
-                forzarClickEnSiGuardar();
-            }, 300);
-        }
-
-        // Detectar modal de éxito "guardado"
         if (texto.includes('guardado') || texto.includes('datos guardados')) {
             elemento.style.display = 'none';
-            setTimeout(() => {
-                if (elemento.parentNode) {
-                    elemento.parentNode.remove();
-                }
-            }, 500);
         }
-    }
-
-    // ==========================================
-    // 🔹 FORZAR CLIC EN "SÍ, GUARDAR"
-    // ==========================================
-    async function forzarClickEnSiGuardar() {
-        // Buscar el botón "Sí, guardar" o "Sí"
-        const botones = Array.from(document.querySelectorAll('button, .btn, [role="button"]'));
-
-        // Prioridad 1: Buscar "Sí, guardar" exacto
-        let btnSi = botones.find(btn => {
-            const txt = btn.textContent.trim().toLowerCase();
-            return btn.offsetParent !== null && (txt === 'sí, guardar' || txt === 'si, guardar');
-        });
-
-        // Prioridad 2: Buscar solo "Sí"
-        if (!btnSi) {
-            btnSi = botones.find(btn => {
-                const txt = btn.textContent.trim().toLowerCase();
-                return btn.offsetParent !== null && txt === 'sí';
-            });
-        }
-
-        // Prioridad 3: Buscar botón con clase de confirmación (primary, success, danger)
-        if (!btnSi) {
-            btnSi = botones.find(btn => {
-                const classes = btn.className.toLowerCase();
-                const txt = btn.textContent.trim().toLowerCase();
-                return btn.offsetParent !== null &&
-                       (classes.includes('btn-primary') || classes.includes('btn-success') || classes.includes('btn-danger')) &&
-                       txt.length < 20;
-            });
-        }
-
-        // Prioridad 4: Primer botón visible que no sea "cancelar" o "no"
-        if (!btnSi) {
-            btnSi = botones.find(btn => {
-                const txt = btn.textContent.trim().toLowerCase();
-                return btn.offsetParent !== null &&
-                       !txt.includes('cancelar') &&
-                       !txt.includes('no,') &&
-                       !txt.includes('cerrar') &&
-                       txt.length > 0 &&
-                       txt.length < 30;
-            });
-        }
-
-        if (btnSi) {
-            console.log('✅ Botón "Sí, guardar" encontrado, haciendo clic...');
-            btnSi.click();
-            await esperar(500);
-            return true;
-        } else {
-            console.warn('⚠️ No se encontró el botón "Sí, guardar"');
-            return false;
-        }
-    }
-
-    // ==========================================
-    // 🔹 CERRAR MODAL DE CONFIRMACIÓN (LEGACY)
-    // ==========================================
-    async function cerrarModalConfirmacion() {
-        await esperar(300);
-
-        // Intentar forzar clic en "Sí, guardar"
-        const exito = await forzarClickEnSiGuardar();
-
-        if (!exito) {
-            // Fallback: buscar cualquier botón de confirmación
-            const btnAceptar = Array.from(document.querySelectorAll('button')).find(btn => {
-                const txt = btn.textContent.trim().toLowerCase();
-                return btn.offsetParent !== null && (
-                    txt === 'aceptar' ||
-                    txt === 'ok' ||
-                    txt === 'cerrar' ||
-                    txt === 'sí' ||
-                    txt === 'si' ||
-                    txt === 'sí, guardar' ||
-                    txt === 'si, guardar'
-                );
-            });
-
-            if (btnAceptar) {
-                btnAceptar.click();
-                await esperar(300);
-            }
-        }
-
-        // Limpiar backdrop
-        document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
-    }
-
-    // ==========================================
-    // 🔹 LIMPIEZA FINAL
-    // ==========================================
-    async function limpiezaFinalModales() {
-        await esperar(500);
-        document.querySelectorAll('.modal-backdrop, .backdrop').forEach(b => b.remove());
-
-        // Cerrar cualquier modal abierto
-        document.querySelectorAll('.modal.show').forEach(modal => {
-            modal.classList.remove('show');
-            modal.style.display = 'none';
-        });
     }
 
     // ==========================================
@@ -325,6 +193,48 @@
             return { valido: true, mensaje: `Trimestres coinciden: ${trimestrePagina}` };
         }
         return { valido: false, mensaje: `❌ Trimestres no coinciden` };
+    }
+
+    // ==========================================
+    // 🔹 CERRAR MODAL - AHORA CONFIRMA "SÍ, GUARDAR" ⭐
+    // ==========================================
+    async function cerrarModalConfirmacion() {
+        // Esperar a que el modal de confirmación esté visible
+        await esperar(600);
+
+        // Buscar el botón "Sí, guardar" (el modal tiene "Sí, guardar" y "No, cancelar")
+        const btnSiGuardar = Array.from(document.querySelectorAll('button')).find(btn => {
+            const txt = btn.textContent.trim().toLowerCase();
+            return btn.offsetParent !== null && (txt === 'sí, guardar' || txt === 'si, guardar');
+        });
+
+        if (btnSiGuardar) {
+            btnSiGuardar.click();
+            console.log('✅ Confirmado "Sí, guardar" automáticamente');
+            await esperar(800);
+        } else {
+            // Fallback: si no aparece el modal (ya guardó directo), cerrar backdrop si existe
+            const btnAceptar = Array.from(document.querySelectorAll('button')).find(btn => {
+                const txt = btn.textContent.trim().toLowerCase();
+                return btn.offsetParent !== null && (txt === 'aceptar' || txt === 'ok' || txt === 'cerrar');
+            });
+            if (btnAceptar) btnAceptar.click();
+            await esperar(300);
+        }
+
+        // Limpiar backdrop residual para que no bloquee la siguiente fila
+        document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
+        document.body.classList.remove('modal-open');
+        await esperar(200);
+    }
+
+    // ==========================================
+    // 🔹 LIMPIEZA FINAL
+    // ==========================================
+    async function limpiezaFinalModales() {
+        await esperar(500);
+        document.querySelectorAll('.modal-backdrop, .backdrop').forEach(b => b.remove());
+        document.body.classList.remove('modal-open');
     }
 
     // ==========================================
@@ -552,10 +462,6 @@
         document.getElementById('progresoContainer').style.display = 'block';
         actualizarBarraProgreso(0, calificaciones.length);
         actualizarEstado('🔐 Iniciando...', 'escribiendo');
-
-        // Reiniciar observer para detectar modales
-        iniciarObserverModal();
-
         await procesarPaginaActual();
     }
 
@@ -619,26 +525,19 @@
     // 🔹 ESCRIBIR NOTA ⭐ (NÚMEROS + LETRAS)
     // ==========================================
     async function escribirNotaConFila(estudiante, fila) {
-        // Busca en 'nota' o en 'trim1' por seguridad
         let valorNota = estudiante.nota !== undefined ? estudiante.nota : estudiante.trim1;
 
-        // Normalizar a cadena limpia
         let bruto = (valorNota === null || valorNota === undefined) ? '' : String(valorNota).trim();
 
-        // ⚪ Vacío → no migra
         if (bruto === '') {
             console.log('⚪ Nota vacía - NO se migra');
             fila.style.background = '#d1e7dd';
             return { exito: true, fila: fila };
         }
 
-        // Detectar si es NÚMERO puro (9, 8.5, 7,2) o LETRA (A+, B-, etc.)
         const esNumero = /^[0-9]+([.,][0-9]+)?$/.test(bruto);
 
         if (esNumero) {
-            // ============================================================
-            // RUTA NÚMEROS → LÓGICA ORIGINAL INTACTA
-            // ============================================================
             if (Number(bruto.replace(',', '.')) <= 0) {
                 console.log('⚪ Nota 0 o no válida - NO se migra');
                 fila.style.background = '#d1e7dd';
@@ -674,13 +573,9 @@
             return { exito: true, fila: fila };
 
         } else {
-            // ============================================================
-            // RUTA LETRAS → NUEVA (A+, A-, B+, B-, C+, etc.)
-            // ============================================================
             const letra = bruto.toUpperCase();
             fila.style.background = '#fff3cd';
 
-            // CASO 1: el campo es un <select> (OVP / Tutoría)
             const selects = fila.querySelectorAll('select');
             let sel = null;
             for (const s of selects) {
@@ -710,7 +605,6 @@
                 return { exito: true, fila: fila };
             }
 
-            // CASO 2: no hay select → escribir la letra en un input de texto
             const inputs = fila.querySelectorAll('input[type="text"], input:not([type])');
             let inputNota = inputs.length > 0 ? inputs[inputs.length - 1] : null;
 
@@ -739,52 +633,23 @@
     }
 
     // ==========================================
-    // 🔹 GUARDAR REGISTROS AUTOMÁTICO ⭐
+    // 🔹 GUARDAR ⭐ (CON CONFIRMACIÓN AUTOMÁTICA)
     // ==========================================
     async function guardarRegistrosAuto() {
-        console.log(`💾 Guardando ${filasPendientesGuardar.length} registros automáticamente...`);
-        actualizarEstado('💾 Guardando registros...', 'guardando');
-
-        for (let idx = 0; idx < filasPendientesGuardar.length; idx++) {
-            const fila = filasPendientesGuardar[idx];
-            console.log(`💾 Guardando registro ${idx + 1}/${filasPendientesGuardar.length}...`);
-
-            // Buscar botón "Guardar" en la fila
+        for (const fila of filasPendientesGuardar) {
             const btnGuardar = fila.querySelector('button') ||
                 Array.from(document.querySelectorAll('button')).find(b =>
                     b.textContent.toLowerCase().includes('guardar')
                 );
-
             if (btnGuardar) {
-                // Hacer clic en guardar
                 btnGuardar.click();
-                console.log('✅ Clic en "Guardar" realizado');
-
-                // Esperar a que aparezca el modal de confirmación
-                await esperar(800);
-
-                // Forzar clic en "Sí, guardar" automáticamente
-                const confirmacionExitosa = await forzarClickEnSiGuardar();
-
-                if (confirmacionExitosa) {
-                    console.log('✅ Confirmación "Sí, guardar" ejecutada automáticamente');
-                } else {
-                    console.warn('⚠️ No se pudo confirmar automáticamente, intentando método alternativo...');
-                    await cerrarModalConfirmacion();
-                }
-
-                // Esperar a que se procese el guardado
-                await esperar(1500);
-            } else {
-                console.warn('⚠️ No se encontró botón "Guardar" en la fila');
+                await esperar(800);          // Esperar que aparezca el modal
+                await cerrarModalConfirmacion(); // Clic automático en "Sí, guardar"
+                await esperar(700);          // Esperar respuesta del servidor
             }
-
             await esperar(300);
         }
-
         filasPendientesGuardar = [];
-        console.log('✅ Todos los registros guardados automáticamente');
-        actualizarEstado('✅ Registros guardados', 'success');
     }
 
     // ==========================================
@@ -818,10 +683,6 @@
         procesoPausado = false;
         autoPaginacionActiva = true;
         document.getElementById('btnContinuar').style.display = 'none';
-
-        // Reiniciar observer
-        iniciarObserverModal();
-
         await procesarPaginaActual();
     }
 
@@ -830,11 +691,6 @@
         procesoPausado = true;
         document.getElementById('btnFinalizar').style.display = 'block';
         await limpiezaFinalModales();
-
-        // Desconectar observer
-        if (modalObserver) {
-            modalObserver.disconnect();
-        }
     }
 
     function forzarLimpieza(conRefresh = false) {
@@ -845,11 +701,6 @@
         calificaciones = [];
         calificacionesProcesadas.clear();
         validacionAsignaturaActiva = false;
-
-        // Desconectar observer
-        if (modalObserver) {
-            modalObserver.disconnect();
-        }
 
         document.getElementById('progresoContainer').style.display = 'none';
         document.getElementById('estadoContainer').style.display = 'none';
