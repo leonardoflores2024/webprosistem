@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Importar Calificaciones - Educarecuador
 // @namespace    http://tampermonkey.net/
-// @version      21.12
-// @description  Importar automático - Validación con coincidencia parcial flexible + Panel arrastrable + Info visible + FIX BLUR + SOPORTE LETRAS (A+,B-,etc) + CONFIRMACIÓN AUTOMÁTICA "SÍ, GUARDAR"
+// @version      21.13
+// @description  Importar automático - Validación con coincidencia parcial flexible + Panel arrastrable + Info visible + FIX BLUR + SOPORTE LETRAS (A+,B-,etc) + CONFIRMA "Sí, guardar" SOLO (SweetAlert interno)
 // @author       Tú
 // @match        https://academico.educarecuador.gob.ec/*
 // @match        *://*.educarecuador.gob.ec/*
@@ -13,7 +13,7 @@
 (function() {
     'use strict';
 
-    console.log('🚀 Script v21.12 - CONFIRMACIÓN AUTOMÁTICA "SÍ, GUARDAR"');
+    console.log('🚀 Script v21.13 - CONFIRMA "Sí, guardar" automáticamente (SweetAlert)');
 
     // ==========================================
     // VARIABLES GLOBALES
@@ -34,6 +34,7 @@
     let asignaturaPagina = '';
     let asignaturaJSON = '';
     let validacionAsignaturaActiva = false;
+    let confirmacionActiva = false; // true solo durante la importación
 
     // ==========================================
     // 🔹 INYECTAR CSS
@@ -51,14 +52,17 @@
     }
 
     // ==========================================
-    // 🔹 OBSERVER MODAL (ORIGINAL SIMPLE)
+    // 🔹 OBSERVER MODAL (SIN BORRAR NADA) ⭐
     // ==========================================
     function iniciarObserverModal() {
         const observer = new MutationObserver((mutations) => {
             mutations.forEach((mutation) => {
                 mutation.addedNodes.forEach((node) => {
                     if (node.nodeType === 1) {
+                        // 1) Ocultar toast de éxito "guardado" (como antes)
                         ocultarSiEsModalGuardado(node);
+                        // 2) Confirmar automáticamente el SweetAlert "¿Estás seguro?"
+                        confirmarSiEsModalEstasSeguro(node);
                     }
                 });
             });
@@ -71,6 +75,34 @@
         const texto = elemento.textContent.toLowerCase();
         if (texto.includes('guardado') || texto.includes('datos guardados')) {
             elemento.style.display = 'none';
+        }
+    }
+
+    // ⭐ Detecta SOLO el SweetAlert de confirmación y hace clic en "Sí, guardar"
+    function confirmarSiEsModalEstasSeguro(elemento) {
+        if (!confirmacionActiva) return; // solo actúa durante la importación
+        if (!elemento || !elemento.querySelector) return;
+
+        // El SweetAlert se renderiza en .swal2-container
+        const contenedor = elemento.classList && elemento.classList.contains('swal2-container')
+            ? elemento
+            : elemento.querySelector('.swal2-container');
+        if (!contenedor) return;
+
+        const titulo = (contenedor.querySelector('.swal2-title')?.textContent || '').toLowerCase();
+        const texto  = (contenedor.querySelector('.swal2-html-container, .swal2-text')?.textContent || '').toLowerCase();
+
+        // Confirmar ÚNICAMENTE el modal "¿Estás seguro? ¿Quieres guardar los datos?"
+        if (titulo.includes('estás seguro') || titulo.includes('estas seguro') || texto.includes('quieres guardar')) {
+            const btnConfirmar = contenedor.querySelector('.swal2-confirm') ||
+                Array.from(contenedor.querySelectorAll('button')).find(b =>
+                    b.textContent.trim().toLowerCase().includes('guardar') &&
+                    !b.textContent.toLowerCase().includes('cancelar')
+                );
+            if (btnConfirmar) {
+                console.log('✅ SweetAlert "¿Estás seguro?" detectado → clic en "Sí, guardar"');
+                btnConfirmar.click();
+            }
         }
     }
 
@@ -196,36 +228,24 @@
     }
 
     // ==========================================
-    // 🔹 CERRAR MODAL - AHORA CONFIRMA "SÍ, GUARDAR" ⭐
+    // 🔹 CERRAR MODAL (respaldo por si el observer no llega)
     // ==========================================
     async function cerrarModalConfirmacion() {
-        // Esperar a que el modal de confirmación esté visible
-        await esperar(600);
-
-        // Buscar el botón "Sí, guardar" (el modal tiene "Sí, guardar" y "No, cancelar")
-        const btnSiGuardar = Array.from(document.querySelectorAll('button')).find(btn => {
-            const txt = btn.textContent.trim().toLowerCase();
-            return btn.offsetParent !== null && (txt === 'sí, guardar' || txt === 'si, guardar');
-        });
-
-        if (btnSiGuardar) {
-            btnSiGuardar.click();
-            console.log('✅ Confirmado "Sí, guardar" automáticamente');
-            await esperar(800);
-        } else {
-            // Fallback: si no aparece el modal (ya guardó directo), cerrar backdrop si existe
+        await esperar(400);
+        const btnSi = document.querySelector('.swal2-confirm') ||
+            Array.from(document.querySelectorAll('button')).find(btn => {
+                const txt = btn.textContent.trim().toLowerCase();
+                return btn.offsetParent !== null && (txt === 'sí, guardar' || txt === 'si, guardar');
+            });
+        if (btnSi) { btnSi.click(); await esperar(600); }
+        else {
             const btnAceptar = Array.from(document.querySelectorAll('button')).find(btn => {
                 const txt = btn.textContent.trim().toLowerCase();
                 return btn.offsetParent !== null && (txt === 'aceptar' || txt === 'ok' || txt === 'cerrar');
             });
             if (btnAceptar) btnAceptar.click();
-            await esperar(300);
+            await esperar(100);
         }
-
-        // Limpiar backdrop residual para que no bloquee la siguiente fila
-        document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
-        document.body.classList.remove('modal-open');
-        await esperar(200);
     }
 
     // ==========================================
@@ -234,7 +254,6 @@
     async function limpiezaFinalModales() {
         await esperar(500);
         document.querySelectorAll('.modal-backdrop, .backdrop').forEach(b => b.remove());
-        document.body.classList.remove('modal-open');
     }
 
     // ==========================================
@@ -329,6 +348,7 @@
             procesoPausado = true;
             autoPaginacionActiva = false;
             cleanupRealizado = true;
+            confirmacionActiva = false;
             container.remove();
         };
         document.getElementById('btnIniciarImport').onclick = iniciarImportacionAuto;
@@ -457,6 +477,9 @@
         contadorMigrados = 0;
         contadorNoMigrados = 0;
         calificacionesProcesadas.clear();
+
+        // ⭐ Activar confirmación automática del SweetAlert SOLO durante la importación
+        confirmacionActiva = true;
 
         document.getElementById('btnIniciarImport').style.display = 'none';
         document.getElementById('progresoContainer').style.display = 'block';
@@ -633,7 +656,7 @@
     }
 
     // ==========================================
-    // 🔹 GUARDAR ⭐ (CON CONFIRMACIÓN AUTOMÁTICA)
+    // 🔹 GUARDAR
     // ==========================================
     async function guardarRegistrosAuto() {
         for (const fila of filasPendientesGuardar) {
@@ -643,9 +666,8 @@
                 );
             if (btnGuardar) {
                 btnGuardar.click();
-                await esperar(800);          // Esperar que aparezca el modal
-                await cerrarModalConfirmacion(); // Clic automático en "Sí, guardar"
-                await esperar(700);          // Esperar respuesta del servidor
+                await esperar(1500);
+                await cerrarModalConfirmacion();
             }
             await esperar(300);
         }
@@ -682,6 +704,7 @@
     async function continuarProceso() {
         procesoPausado = false;
         autoPaginacionActiva = true;
+        confirmacionActiva = true;
         document.getElementById('btnContinuar').style.display = 'none';
         await procesarPaginaActual();
     }
@@ -689,6 +712,7 @@
     async function finalizarImportacionAuto() {
         autoPaginacionActiva = false;
         procesoPausado = true;
+        confirmacionActiva = false; // ⭐ detener confirmación automática
         document.getElementById('btnFinalizar').style.display = 'block';
         await limpiezaFinalModales();
     }
@@ -698,6 +722,7 @@
         cleanupRealizado = true;
         autoPaginacionActiva = false;
         procesoPausado = true;
+        confirmacionActiva = false; // ⭐ detener confirmación automática
         calificaciones = [];
         calificacionesProcesadas.clear();
         validacionAsignaturaActiva = false;
