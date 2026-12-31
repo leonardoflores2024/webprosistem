@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Importar Calificaciones - Educarecuador
 // @namespace    http://tampermonkey.net/
-// @version      21.10
-// @description  Importar automático - Validación con coincidencia parcial flexible + Panel arrastrable + Info visible + FIX BLUR
+// @version      21.11
+// @description  Importar automático - Validación con coincidencia parcial flexible + Panel arrastrable + Info visible + FIX BLUR + SOPORTE LETRAS (A+,B-,etc)
 // @author       Tú
 // @match        https://academico.educarecuador.gob.ec/*
 // @match        *://*.educarecuador.gob.ec/*
@@ -13,7 +13,7 @@
 (function() {
     'use strict';
 
-    console.log('🚀 Script v21.10 - FIX BLUR + Coincidencia flexible + Info visible + Cédulas robustas');
+    console.log('🚀 Script v21.11 - SOPORTE LETRAS + NÚMEROS');
 
     // ==========================================
     // VARIABLES GLOBALES
@@ -501,48 +501,126 @@
     }
 
     // ==========================================
-    // 🔹 ESCRIBIR NOTA ⭐ (CORREGIDO CON BLUR)
+    // 🔹 ESCRIBIR NOTA ⭐ (NÚMEROS + LETRAS)
     // ==========================================
     async function escribirNotaConFila(estudiante, fila) {
         // Busca en 'nota' o en 'trim1' por seguridad
         let valorNota = estudiante.nota !== undefined ? estudiante.nota : estudiante.trim1;
 
-        if (valorNota === null || valorNota === undefined || valorNota === '' || Number(String(valorNota).replace(',', '.')) <= 0) {
-            console.log('⚪ Nota 0, vacía o no válida - NO se migra');
+        // Normalizar a cadena limpia
+        let bruto = (valorNota === null || valorNota === undefined) ? '' : String(valorNota).trim();
+
+        // ⚪ Vacío → no migra
+        if (bruto === '') {
+            console.log('⚪ Nota vacía - NO se migra');
             fila.style.background = '#d1e7dd';
             return { exito: true, fila: fila };
         }
 
-        fila.style.background = '#fff3cd';
-        const inputs = fila.querySelectorAll('input[type="text"], input[type="number"]');
-        let inputNota = inputs.length > 0 ? inputs[inputs.length - 1] : null;
-        
-        if (!inputNota) {
-            fila.style.background = '';
-            return { exito: false, fila: null };
+        // Detectar si es NÚMERO puro (9, 8.5, 7,2) o LETRA (A+, B-, etc.)
+        const esNumero = /^[0-9]+([.,][0-9]+)?$/.test(bruto);
+
+        if (esNumero) {
+            // ============================================================
+            // RUTA NÚMEROS → LÓGICA ORIGINAL INTACTA
+            // ============================================================
+            if (Number(bruto.replace(',', '.')) <= 0) {
+                console.log('⚪ Nota 0 o no válida - NO se migra');
+                fila.style.background = '#d1e7dd';
+                return { exito: true, fila: fila };
+            }
+
+            fila.style.background = '#fff3cd';
+            const inputs = fila.querySelectorAll('input[type="text"], input[type="number"]');
+            let inputNota = inputs.length > 0 ? inputs[inputs.length - 1] : null;
+
+            if (!inputNota) {
+                fila.style.background = '';
+                return { exito: false, fila: null };
+            }
+
+            inputNota.focus();
+            inputNota.value = '';
+            await esperar(50);
+
+            const notaStr = bruto.replace(',', '.');
+
+            for (const char of notaStr) {
+                inputNota.value += char;
+                await esperar(15);
+            }
+
+            inputNota.dispatchEvent(new Event('input', { bubbles: true }));
+            inputNota.dispatchEvent(new Event('change', { bubbles: true }));
+            inputNota.blur();
+            await esperar(300);
+
+            fila.style.background = '#d1e7dd';
+            return { exito: true, fila: fila };
+
+        } else {
+            // ============================================================
+            // RUTA LETRAS → NUEVA (A+, A-, B+, B-, C+, etc.)
+            // ============================================================
+            const letra = bruto.toUpperCase();
+            fila.style.background = '#fff3cd';
+
+            // CASO 1: el campo es un <select> (OVP / Tutoría)
+            const selects = fila.querySelectorAll('select');
+            let sel = null;
+            for (const s of selects) {
+                if (!s.disabled && s.offsetParent !== null) sel = s;
+            }
+
+            if (sel) {
+                let opcion = Array.from(sel.options).find(op =>
+                    op.value.toUpperCase().trim() === letra ||
+                    op.textContent.toUpperCase().trim() === letra
+                );
+
+                if (!opcion) {
+                    console.warn('⚠️ Letra no encontrada en select:', letra,
+                        '| disponibles:', Array.from(sel.options).map(o => o.value + '/' + o.textContent.trim()));
+                    fila.style.background = '';
+                    return { exito: false, fila: null };
+                }
+
+                sel.focus();
+                sel.value = opcion.value;
+                sel.dispatchEvent(new Event('input',  { bubbles: true }));
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                sel.dispatchEvent(new Event('blur',   { bubbles: true }));
+                await esperar(250);
+                fila.style.background = '#d1e7dd';
+                return { exito: true, fila: fila };
+            }
+
+            // CASO 2: no hay select → escribir la letra en un input de texto
+            const inputs = fila.querySelectorAll('input[type="text"], input:not([type])');
+            let inputNota = inputs.length > 0 ? inputs[inputs.length - 1] : null;
+
+            if (!inputNota) {
+                fila.style.background = '';
+                return { exito: false, fila: null };
+            }
+
+            inputNota.focus();
+            inputNota.value = '';
+            await esperar(50);
+
+            for (const char of letra) {
+                inputNota.value += char;
+                await esperar(15);
+            }
+
+            inputNota.dispatchEvent(new Event('input',  { bubbles: true }));
+            inputNota.dispatchEvent(new Event('change', { bubbles: true }));
+            inputNota.blur();
+            await esperar(300);
+
+            fila.style.background = '#d1e7dd';
+            return { exito: true, fila: fila };
         }
-
-        inputNota.focus();
-        inputNota.value = '';
-        await esperar(50);
-
-        // ⭐ CLAVE: Reemplazar coma por punto ANTES de escribir
-        const notaStr = String(valorNota).replace(',', '.');
-        
-        for (const char of notaStr) {
-            inputNota.value += char;
-            await esperar(15);
-        }
-
-        inputNota.dispatchEvent(new Event('input', { bubbles: true }));
-        inputNota.dispatchEvent(new Event('change', { bubbles: true }));
-        
-        // ⭐ CORRECCIÓN CRÍTICA: Forzar blur para que el framework registre el valor
-        inputNota.blur();
-        await esperar(300);
-
-        fila.style.background = '#d1e7dd';
-        return { exito: true, fila: fila };
     }
 
     // ==========================================
@@ -556,7 +634,7 @@
                 );
             if (btnGuardar) {
                 btnGuardar.click();
-                await esperar(1500); // Tiempo aumentado para el servidor
+                await esperar(1500);
                 await cerrarModalConfirmacion();
             }
             await esperar(300);
