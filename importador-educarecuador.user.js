@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Importar Calificaciones - Educarecuador
 // @namespace    http://tampermonkey.net/
-// @version      21.14
-// @description  Importar automático - Validación con coincidencia parcial flexible + Panel arrastrable + Info visible + FIX BLUR + SOPORTE LETRAS (A+,B-,etc) + CONFIRMA "Sí, guardar" SOLO (SweetAlert interno) + SOPORTE TU/AIA (9 habilidades)
+// @version      21.13
+// @description  Importar automático - Validación con coincidencia parcial flexible + Panel arrastrable + Info visible + FIX BLUR + SOPORTE LETRAS (A+,B-,etc) + CONFIRMA "Sí, guardar" SOLO (SweetAlert interno)
 // @author       Tú
 // @match        https://academico.educarecuador.gob.ec/*
 // @match        *://*.educarecuador.gob.ec/*
@@ -13,7 +13,7 @@
 (function() {
     'use strict';
 
-    console.log('🚀 Script v21.14 - CONFIRMA "Sí, guardar" automáticamente (SweetAlert) + SOPORTE TU/AIA');
+    console.log('🚀 Script v21.13 - CONFIRMA "Sí, guardar" automáticamente (SweetAlert)');
 
     // ==========================================
     // VARIABLES GLOBALES
@@ -35,18 +35,6 @@
     let asignaturaJSON = '';
     let validacionAsignaturaActiva = false;
     let confirmacionActiva = false;
-
-    // ===== NUEVO: soporte TU/AIA =====
-    let esFormatoTU = false;
-    let mapaNivelesTU = {
-        'S': 'Siempre',
-        'F': 'Frecuentemente',
-        'O': 'Ocasionalmente',
-        'N': 'Nada'
-    };
-    let contadorHabilidadesLlenadas = 0;
-    let contadorHabilidadesTotal = 0;
-    // ===== FIN NUEVO =====
 
     // ==========================================
     // 🔹 INYECTAR CSS
@@ -345,11 +333,6 @@
                             <div id="barraProgreso" style="width:0%;height:100%;background:linear-gradient(90deg, #198754 0%, #20c997 100%);transition:width 0.3s ease;"></div>
                         </div>
                     </div>
-                    <!-- ===== NUEVO: contador de habilidades ===== -->
-                    <div id="contadorHabilidadesContainer" style="display: none; margin-top: 12px; padding: 10px; background: #e7f3ff; border: 1px solid #b6d4fe; border-radius: 6px; font-size: 13px; text-align: center;">
-                        <strong>🎯 Habilidades:</strong> <span id="contadorHabilidadesTexto">0/0</span>
-                    </div>
-                    <!-- ===== FIN NUEVO ===== -->
                     <div id="estadoContainer" style="margin-top: 16px; padding: 12px; border-radius: 6px; font-size: 14px; font-weight: 500; text-align: center; display: none;">
                         <span id="estadoTexto">Esperando...</span>
                     </div>
@@ -416,16 +399,6 @@
         porcentaje.textContent = pct + '%';
     }
 
-    // ===== NUEVO: actualizar contador de habilidades =====
-    function actualizarContadorHabilidades(llenadas, total) {
-        const container = document.getElementById('contadorHabilidadesContainer');
-        const texto = document.getElementById('contadorHabilidadesTexto');
-        if (!container || !texto) return;
-        container.style.display = 'block';
-        texto.textContent = `${llenadas}/${total}`;
-    }
-    // ===== FIN NUEVO =====
-
     // ==========================================
     // 🔹 VALIDAR ASIGNATURA
     // ==========================================
@@ -455,22 +428,7 @@
         if (!calificaciones?.length) { alert('❌ No hay datos'); return; }
         if (!calificaciones[0].cedula) { alert('❌ Falta campo "cedula"'); return; }
 
-        // ===== NUEVO: detectar formato TU vs OVP =====
-        esFormatoTU = !!(calificaciones[0] && calificaciones[0].habilidades && Array.isArray(calificaciones[0].habilidades));
-        if (esFormatoTU) {
-            console.log('📋 Formato detectado: TU/AIA (9 habilidades por estudiante)');
-        } else {
-            console.log('📋 Formato detectado: OVP (1 nota por estudiante)');
-        }
-        // ===== FIN NUEVO =====
-
-        // ===== NUEVO: validación condicional de nota =====
-        if (!esFormatoTU && calificaciones[0].nota === undefined && calificaciones[0].trim1 === undefined) {
-            alert('❌ Falta campo "nota" o "trim1" (formato OVP)'); return;
-        }
-        // ===== FIN NUEVO =====
-
-        trimestreJSON = calificaciones[0].trimestre || calificaciones[0].periodo || '';
+        trimestreJSON = calificaciones[0].trimestre || '';
         trimestrePagina = leerTrimestrePagina();
         const validacionTrimestre = validarTrimestres(trimestreJSON, trimestrePagina);
         if (!validacionTrimestre.valido) {
@@ -481,26 +439,17 @@
         showToastTrimestre(validacionTrimestre.mensaje, 'success');
         await esperar(800);
 
-        // ===== NUEVO: validación condicional de asignatura =====
-        if (esFormatoTU) {
-            asignaturaPagina = leerAsignaturaPagina();
-            console.log('📋 TU: asignatura en página =', asignaturaPagina || '(no detectada)');
-            validacionAsignaturaActiva = false;
-            showToastTrimestre('✅ Formato TU detectado - sin validación de asignatura', 'success');
-        } else {
-            asignaturaJSON = calificaciones[0].asignatura || '';
-            asignaturaPagina = leerAsignaturaPagina();
-            const validacionAsignatura = validarAsignaturaEstricta(asignaturaJSON, asignaturaPagina);
-            if (!validacionAsignatura.valido) {
-                showToastTrimestre(validacionAsignatura.mensaje, 'error');
-                actualizarEstado(validacionAsignatura.mensaje, 'error');
-                return;
-            }
-            validacionAsignaturaActiva = true;
-            showToastTrimestre(validacionAsignatura.mensaje, 'success');
+        asignaturaJSON = calificaciones[0].asignatura || '';
+        asignaturaPagina = leerAsignaturaPagina();
+        const validacionAsignatura = validarAsignaturaEstricta(asignaturaJSON, asignaturaPagina);
+        if (!validacionAsignatura.valido) {
+            showToastTrimestre(validacionAsignatura.mensaje, 'error');
+            actualizarEstado(validacionAsignatura.mensaje, 'error');
+            return;
         }
-        // ===== FIN NUEVO =====
 
+        validacionAsignaturaActiva = true;
+        showToastTrimestre(validacionAsignatura.mensaje, 'success');
         await esperar(800);
 
         calificaciones = calificaciones.map(est => ({
@@ -508,23 +457,12 @@
             cedula: (est.cedula || '').toString().toUpperCase().replace(/[^A-Z0-9]/g, '')
         }));
 
-        // ===== NUEVO: filtro condicional =====
-        if (!esFormatoTU && validacionAsignaturaActiva && asignaturaPagina) {
+        if (validacionAsignaturaActiva && asignaturaPagina) {
             const antes = calificaciones.length;
             calificaciones = calificaciones.filter(est => est.asignatura && coincideAsignatura(est.asignatura, asignaturaPagina));
-            console.log(`📚 Filtrado OVP: ${antes} → ${calificaciones.length}`);
+            console.log(`📚 Filtrado: ${antes} → ${calificaciones.length}`);
             if (calificaciones.length === 0) { alert('❌ Sin datos para esta asignatura'); return; }
         }
-        // ===== FIN NUEVO =====
-
-        // ===== NUEVO: resetear contadores de habilidades =====
-        contadorHabilidadesLlenadas = 0;
-        contadorHabilidadesTotal = 0;
-        if (esFormatoTU) {
-            contadorHabilidadesTotal = calificaciones.length * (calificaciones[0].habilidades?.length || 9);
-            actualizarContadorHabilidades(0, contadorHabilidadesTotal);
-        }
-        // ===== FIN NUEVO =====
 
         paginaActual = 1;
         procesoPausado = false;
@@ -569,24 +507,12 @@
 
                 if (compararCedulas(est.cedula, cedulaEnFila)) {
                     try {
-                        // ===== NUEVO: dispatch según formato =====
-                        const resultado = esFormatoTU
-                            ? await escribirHabilidadesTU(est, fila)
-                            : await escribirNotaConFila(est, fila);
-                        // ===== FIN NUEVO =====
-
+                        const resultado = await escribirNotaConFila(est, fila);
                         if (resultado.exito) {
                             filasPendientesGuardar.push(resultado.fila);
                             calificacionesProcesadas.add(i);
                             contadorMigrados++;
                             actualizarBarraProgreso(calificacionesProcesadas.size, calificaciones.length);
-
-                            // ===== NUEVO: actualizar contador de habilidades =====
-                            if (esFormatoTU && resultado.habilidadesLlenadas) {
-                                contadorHabilidadesLlenadas += resultado.habilidadesLlenadas;
-                                actualizarContadorHabilidades(contadorHabilidadesLlenadas, contadorHabilidadesTotal);
-                            }
-                            // ===== FIN NUEVO =====
                         } else {
                             contadorNoMigrados++;
                         }
@@ -613,96 +539,7 @@
     }
 
     // ==========================================
-    // 🔹 ESCRIBIR HABILIDADES TU ⭐ NUEVO
-    // ==========================================
-    async function escribirHabilidadesTU(estudiante, fila) {
-        if (!estudiante.habilidades || !Array.isArray(estudiante.habilidades)) {
-            console.warn('⚠️ Estudiante sin habilidades:', estudiante);
-            return { exito: false, fila: null, habilidadesLlenadas: 0 };
-        }
-
-        fila.style.background = '#fff3cd';
-
-        const selects = Array.from(fila.querySelectorAll('select')).filter(s => !s.disabled && s.offsetParent !== null);
-        if (selects.length === 0) {
-            console.warn('⚠️ No hay selects en la fila TU');
-            fila.style.background = '';
-            return { exito: false, fila: null, habilidadesLlenadas: 0 };
-        }
-
-        let habilidadesLlenadas = 0;
-
-        for (const hab of estudiante.habilidades) {
-            const textoBuscado = hab.nombre || hab.codigo || '';
-            const nivelTexto = mapaNivelesTU[hab.nivel_codigo] || hab.nivel_etiqueta || '';
-
-            if (!nivelTexto) {
-                console.log('⚪', textoBuscado, '- nivel vacío, se salta');
-                continue;
-            }
-
-            let selEncontrado = null;
-
-            for (const sel of selects) {
-                const td = sel.closest('td');
-                if (!td) continue;
-
-                const tr = sel.closest('tr');
-                const tds = tr ? Array.from(tr.querySelectorAll('td')) : [];
-                const tdIndex = td ? tds.indexOf(td) : -1;
-
-                let textoCelda = '';
-                if (tdIndex >= 0 && tds[tdIndex - 1]) textoCelda = tds[tdIndex - 1].textContent;
-                if (!textoCelda) textoCelda = td ? td.textContent : '';
-
-                const textoNorm = normalizarTexto(textoCelda);
-                const habNorm = normalizarTexto(textoBuscado);
-
-                if (textoNorm.includes(habNorm) || habNorm.includes(textoNorm.replace(/\s+/g,''))) {
-                    selEncontrado = sel;
-                    break;
-                }
-            }
-
-            if (!selEncontrado) {
-                const idx = estudiante.habilidades.indexOf(hab);
-                if (selects[idx]) selEncontrado = selects[idx];
-            }
-
-            if (!selEncontrado) {
-                console.warn('⚠️ Select no encontrado para:', textoBuscado);
-                continue;
-            }
-
-            const opcion = Array.from(selEncontrado.options).find(op =>
-                op.value.toUpperCase().trim() === nivelTexto.toUpperCase() ||
-                op.textContent.toUpperCase().trim() === nivelTexto.toUpperCase()
-            );
-
-            if (!opcion) {
-                console.warn('⚠️ Opción no encontrada:', nivelTexto, '| disponibles:',
-                    Array.from(selEncontrado.options).map(o => o.value + '/' + o.textContent.trim()));
-                continue;
-            }
-
-            selEncontrado.focus();
-            selEncontrado.value = opcion.value;
-            selEncontrado.dispatchEvent(new Event('input',  { bubbles: true }));
-            selEncontrado.dispatchEvent(new Event('change', { bubbles: true }));
-            selEncontrado.dispatchEvent(new Event('blur',   { bubbles: true }));
-            await esperar(80);
-            habilidadesLlenadas++;
-        }
-
-        await esperar(200);
-        fila.style.background = '#d1e7dd';
-        console.log('✅ TU:', estudiante.nombre, '- habilidades llenadas:', habilidadesLlenadas, '/', estudiante.habilidades.length);
-
-        return { exito: habilidadesLlenadas > 0, fila: fila, habilidadesLlenadas: habilidadesLlenadas };
-    }
-
-    // ==========================================
-    // 🔹 ESCRIBIR NOTA ⭐ (NÚMEROS + LETRAS) - SIN CAMBIOS
+    // 🔹 ESCRIBIR NOTA ⭐ (NÚMEROS + LETRAS)
     // ==========================================
     async function escribirNotaConFila(estudiante, fila) {
         let valorNota = estudiante.nota !== undefined ? estudiante.nota : estudiante.trim1;
@@ -884,14 +721,7 @@
         calificacionesProcesadas.clear();
         validacionAsignaturaActiva = false;
 
-        // ===== NUEVO: resetear contadores =====
-        contadorHabilidadesLlenadas = 0;
-        contadorHabilidadesTotal = 0;
-        actualizarContadorHabilidades(0, 0);
-        // ===== FIN NUEVO =====
-
         document.getElementById('progresoContainer').style.display = 'none';
-        document.getElementById('contadorHabilidadesContainer').style.display = 'none';
         document.getElementById('estadoContainer').style.display = 'none';
         document.getElementById('btnContinuar').style.display = 'none';
         document.getElementById('btnFinalizar').style.display = 'none';
