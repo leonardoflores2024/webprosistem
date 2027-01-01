@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Importar Habilidades TU - Educarecuador
 // @namespace    http://tampermonkey.net/
-// @version      2.3
-// @description  Importar 9 habilidades por estudiante - Panel ZEN + trimestre por id + SPA-safe
+// @version      2.0
+// @description  Importar 9 habilidades por estudiante - Fix: filtro selects + paginación + guardado único
 // @author       Tú
 // @match        https://academico.educarecuador.gob.ec/*
 // @match        *://*.educarecuador.gob.ec/*
@@ -13,7 +13,7 @@
 (function() {
     'use strict';
 
-    console.log('🌿 Script TU v2.3 - Trimestre por id + SPA-safe');
+    console.log('🌿 Script TU v2.4 - Fix selects + paginación + guardado');
 
     // ==========================================
     // VARIABLES GLOBALES
@@ -23,7 +23,6 @@
     let procesoActivo = false;
     let procesoPausado = false;
     let cleanupRealizado = false;
-    let trimestreSeleccionado = '';
     let contadorHabilidadesLlenadas = 0;
     let contadorHabilidadesTotal = 0;
     let mapaNiveles = {
@@ -34,7 +33,7 @@
     };
 
     // ==========================================
-    // 🔹 OBSERVER MODAL (SweetAlert "¿Estás seguro?")
+    // 🔹 OBSERVER MODAL
     // ==========================================
     function iniciarObserverModal() {
         const observer = new MutationObserver((mutations) => {
@@ -170,7 +169,7 @@
     }
 
     // ==========================================
-    // 🔹 LEER JSON DEL PORTAPAPELES (con prompt de respaldo)
+    // 🔹 LEER JSON DEL PORTAPAPELES
     // ==========================================
     async function leerJSON() {
         let texto = '';
@@ -193,13 +192,12 @@
     }
 
     // ==========================================
-    // 🔹 SELECCIONAR TRIMESTRE (por id real) ⭐
+    // 🔹 SELECCIONAR TRIMESTRE (por id real)
     // ==========================================
     async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
         if (!trimestreObjetivo) return false;
-        const numero = (trimestreObjetivo.match(/\d+/) || [])[0];   // "1" de "TRIMESTRE 1"
+        const numero = (trimestreObjetivo.match(/\d+/) || [])[0];
 
-        // Esperar hasta 8s a que Angular pinte el select de trimestre
         let sel = null;
         for (let i = 0; i < 16; i++) {
             sel = document.getElementById('trimestreSeleccionado');
@@ -208,7 +206,6 @@
         }
         if (!sel) { console.error('❌ No existe #trimestreSeleccionado'); return false; }
 
-        // Opción cuyo texto contenga "TRIMESTRE N"
         const opcion = Array.from(sel.options).find(op =>
             op.textContent.toUpperCase().includes('TRIMESTRE') &&
             (!numero || op.textContent.includes(numero))
@@ -219,13 +216,12 @@
             return false;
         }
 
-        // Asignar el value REAL (ej. "0: 61") + disparar change para Angular
         sel.value = opcion.value;
         sel.dispatchEvent(new Event('input',  { bubbles: true }));
         sel.dispatchEvent(new Event('change', { bubbles: true }));
         sel.dispatchEvent(new Event('blur',   { bubbles: true }));
         console.log('✅ Trimestre:', opcion.textContent.trim(), '→ value', opcion.value);
-        await esperar(800);   // dejar que Angular cargue los 9 campos
+        await esperar(800);
         return true;
     }
 
@@ -248,7 +244,6 @@
         cleanupRealizado = false;
         contadorHabilidadesLlenadas = 0;
         contadorHabilidadesTotal = estudiantes.length * (estudiantes[0].habilidades?.length || 9);
-        trimestreSeleccionado = estudiantes[0].periodo || '';
 
         document.getElementById('btnIniciarTU').style.display = 'none';
         document.getElementById('progresoContainerTU').style.display = 'block';
@@ -259,7 +254,7 @@
     }
 
     // ==========================================
-    // 🔹 PROCESAR SIGUIENTE ESTUDIANTE (orden SPA-safe) ⭐
+    // 🔹 PROCESAR SIGUIENTE ESTUDIANTE (con paginación)
     // ==========================================
     async function procesarSiguienteEstudiante() {
         if (procesoPausado) { console.log('⏸ Pausado'); return; }
@@ -274,10 +269,10 @@
         console.log('════════ ESTUDIANTE', estudianteActual + 1, '════════', estudiante.cedula, estudiante.nombre);
         actualizarEstado(`📝 ${estudiante.nombre}`, 'escribiendo');
 
-        // PASO 1: buscar botón Seleccionar por cédula
-        const btnSeleccionar = await buscarBotonSeleccionar(estudiante.cedula);
-        console.log('Paso1 buscarSeleccionar →', btnSeleccionar ? 'ENCONTRADO' : 'NO ENCONTRADO');
+        // PASO 1: buscar botón Seleccionar (con paginación)
+        const btnSeleccionar = await buscarBotonConPaginacion(estudiante.cedula);
         if (!btnSeleccionar) {
+            console.error('❌ No se encontró cédula en ninguna página:', estudiante.cedula);
             actualizarEstado(`❌ No encontrado: ${estudiante.cedula}`, 'error');
             estudianteActual++;
             actualizarBarraProgreso(estudianteActual, estudiantes.length);
@@ -291,7 +286,7 @@
         console.log('Paso2 click Seleccionar → esperando select de trimestre...');
         await esperar(1500);
 
-        // PASO 2.5: seleccionar trimestre (espera a que exista el select)
+        // PASO 2.5: seleccionar trimestre
         const trimOk = await seleccionarTrimestreEnPagina(estudiante.periodo);
         console.log('Paso2.5 trimestre →', trimOk ? 'OK' : 'FALLO');
         if (!trimOk) {
@@ -301,13 +296,14 @@
             await procesarSiguienteEstudiante(); return;
         }
 
-        // PASO 3: esperar los 9 selects de habilidad (aparecen tras elegir trimestre)
+        // PASO 3: esperar los 9 selects de habilidad
         let n = 0;
         for (let i = 0; i < 24; i++) {
             await esperar(500);
-            n = Array.from(document.querySelectorAll('select')).filter(s =>
-                Array.from(s.options).some(o => /Siempre|Frecuentemente|Ocasionalmente|Nada/i.test(o.textContent))
-            ).length;
+            // FIX: buscar selects que NO sean el de trimestre (todos los demás son habilidades)
+            const todos = Array.from(document.querySelectorAll('select'));
+            const habilidades = todos.filter(s => s.id !== 'trimestreSeleccionado');
+            n = habilidades.length;
             if (n >= 9) break;
             if (i % 4 === 0) console.log('   ...esperando 9 selects, hay', n);
         }
@@ -324,6 +320,7 @@
         console.log('Paso4 llenarHabilidades →', exito ? 'OK' : 'FALLO');
 
         if (exito) {
+            // PASO 5: guardar (un solo botón al final)
             await guardarCalificacion();
             await esperar(2000);
             await volverALista();
@@ -342,18 +339,42 @@
     }
 
     // ==========================================
-    // 🔹 BUSCAR BOTÓN SELECCIONAR POR CÉDULA
+    // 🔹 BUSCAR BOTÓN CON PAGINACIÓN ⭐ NUEVO
     // ==========================================
-    async function buscarBotonSeleccionar(cedula) {
-        const filas = document.querySelectorAll('table tbody tr');
-        console.log('   filas en tabla:', filas.length);
-        for (const fila of filas) {
-            const celdas = fila.querySelectorAll('td');
-            for (const celda of celdas) {
-                if (celda.textContent.trim().includes(cedula)) {
-                    const btn = fila.querySelector('button');
-                    console.log('   cédula encontrada, botón:', btn ? btn.textContent.trim() : 'NINGUNO');
-                    if (btn && btn.textContent.includes('Seleccionar')) return btn;
+    async function buscarBotonConPaginacion(cedula) {
+        // Intentar hasta 3 páginas
+        for (let pagina = 1; pagina <= 3; pagina++) {
+            console.log(`   Buscando cédula en página ${pagina}...`);
+            
+            // Esperar a que la tabla se renderice
+            await esperar(1000);
+            const filas = document.querySelectorAll('table tbody tr');
+            console.log('   filas en tabla:', filas.length);
+            
+            for (const fila of filas) {
+                const celdas = fila.querySelectorAll('td');
+                for (const celda of celdas) {
+                    if (celda.textContent.trim().includes(cedula)) {
+                        const btn = fila.querySelector('button');
+                        console.log('   cédula encontrada, botón:', btn ? btn.textContent.trim() : 'NINGUNO');
+                        if (btn && btn.textContent.includes('Seleccionar')) return btn;
+                    }
+                }
+            }
+
+            // Si no encontró, buscar botón "Siguiente" para ir a la siguiente página
+            if (pagina < 3) {
+                const btnSiguiente = Array.from(document.querySelectorAll('button')).find(b =>
+                    b.textContent.trim().toLowerCase().includes('siguiente') ||
+                    b.textContent.trim() === '>'
+                );
+                if (btnSiguiente) {
+                    console.log('   No encontrado, yendo a página siguiente...');
+                    btnSiguiente.click();
+                    await esperar(2000);
+                } else {
+                    console.log('   No hay botón Siguiente, fin de paginación');
+                    break;
                 }
             }
         }
@@ -361,15 +382,14 @@
     }
 
     // ==========================================
-    // 🔹 LLENAR 9 HABILIDADES
+    // 🔹 LLENAR 9 HABILIDADES (filtro corregido) ⭐
     // ==========================================
     async function llenarHabilidades(estudiante) {
-        const selects = Array.from(document.querySelectorAll('select')).filter(s =>
-            Array.from(s.options).some(o =>
-                ['Siempre','Frecuentemente','Ocasionalmente','Nada'].some(t =>
-                    o.textContent.trim().toLowerCase().includes(t.toLowerCase()))));
+        // FIX: tomar TODOS los selects excepto el de trimestre
+        const todos = Array.from(document.querySelectorAll('select'));
+        const selects = todos.filter(s => s.id !== 'trimestreSeleccionado');
 
-        console.log('   selects de habilidad:', selects.length);
+        console.log('   selects totales:', todos.length, '| de habilidad:', selects.length);
         if (selects.length < 9) {
             console.error('❌ Faltan selects de habilidad.');
             return false;
@@ -382,9 +402,11 @@
             const nivelTexto = mapaNiveles[hab.nivel_codigo] || hab.nivel_etiqueta;
             if (!nivelTexto) continue;
 
+            // Buscar opción por texto (Siempre, Frecuentemente, etc.)
             const opcion = Array.from(sel.options).find(op =>
-                op.value.toUpperCase().trim() === nivelTexto.toUpperCase() ||
-                op.textContent.toUpperCase().trim() === nivelTexto.toUpperCase());
+                op.textContent.toUpperCase().trim() === nivelTexto.toUpperCase() ||
+                op.value.toUpperCase().trim() === nivelTexto.toUpperCase()
+            );
 
             if (opcion) {
                 sel.value = opcion.value;
@@ -394,7 +416,8 @@
                 llenadas++;
                 await esperar(120);
             } else {
-                console.warn('⚠️ No hay opción para', nivelTexto, 'en', hab.nombre);
+                console.warn('⚠️ No hay opción para', nivelTexto, 'en', hab.nombre, 
+                    '| opciones disponibles:', Array.from(sel.options).map(o => o.textContent.trim()));
             }
         }
 
@@ -404,14 +427,22 @@
     }
 
     // ==========================================
-    // 🔹 GUARDAR CALIFICACIÓN
+    // 🔹 GUARDAR CALIFICACIÓN (un solo botón)
     // ==========================================
     async function guardarCalificacion() {
-        const btnGuardar = Array.from(document.querySelectorAll('button')).find(btn =>
-            btn.textContent.includes('Guardar'));
+        // Esperar a que aparezca el botón Guardar
+        let btnGuardar = null;
+        for (let i = 0; i < 10; i++) {
+            btnGuardar = Array.from(document.querySelectorAll('button')).find(btn =>
+                btn.textContent.includes('Guardar') && !btn.textContent.includes('Cancelar')
+            );
+            if (btnGuardar) break;
+            await esperar(500);
+        }
+
         if (btnGuardar) {
             btnGuardar.click();
-            console.log('✅ Clic en Guardar');
+            console.log('✅ Clic en Guardar:', btnGuardar.textContent.trim());
             await esperar(1500);
             await cerrarModalConfirmacion();
         } else {
@@ -430,13 +461,22 @@
     }
 
     // ==========================================
-    // 🔹 VOLVER A LA LISTA
+    // 🔹 VOLVER A LA LISTA (esperar render)
     // ==========================================
     async function volverALista() {
         const btn = Array.from(document.querySelectorAll('button')).find(b =>
-            b.textContent.includes('Anterior') || b.textContent.includes('Volver'));
-        if (btn) { btn.click(); console.log('   volver → clic en', btn.textContent.trim()); }
-        else { console.log('   volver → history.back()'); window.history.back(); }
+            b.textContent.includes('Anterior') || b.textContent.includes('Volver')
+        );
+        if (btn) { 
+            btn.click(); 
+            console.log('   volver → clic en', btn.textContent.trim());
+            // Esperar a que la lista se renderice
+            await esperar(2000);
+        } else { 
+            console.log('   volver → history.back()');
+            window.history.back();
+            await esperar(2000);
+        }
     }
 
     // ==========================================
