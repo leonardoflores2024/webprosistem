@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Importar Habilidades TU - Educarecuador
 // @namespace    http://tampermonkey.net/
-// @version      1.0
-// @description  Importar 9 habilidades por estudiante - Panel ZEN (verde menta) + arrastrable + trimestre interno
+// @version      2.2
+// @description  Importar 9 habilidades por estudiante - Panel ZEN + diagnóstico completo
 // @author       Tú
 // @match        https://academico.educarecuador.gob.ec/*
 // @match        *://*.educarecuador.gob.ec/*
@@ -13,7 +13,7 @@
 (function() {
     'use strict';
 
-    console.log('🌿 Script TU v2.1 - Panel ZEN (verde menta)');
+    console.log('🌿 Script TU v2.2 - Diagnóstico completo');
 
     // ==========================================
     // VARIABLES GLOBALES
@@ -91,7 +91,7 @@
     }
 
     // ==========================================
-    // 🔹 CREAR PANEL - PALETA ZEN (verde menta/salvia) 🌿
+    // 🔹 CREAR PANEL - PALETA ZEN
     // ==========================================
     function crearPanel() {
         if (document.getElementById('panel-tu-importador')) return;
@@ -139,19 +139,18 @@
     }
 
     // ==========================================
-    // 🔹 ESTADOS / PROGRESO - PALETA ZEN 🌿
+    // 🔹 ESTADOS / PROGRESO
     // ==========================================
     function actualizarEstado(mensaje, tipo) {
         const c = document.getElementById('estadoContainerTU');
         const t = document.getElementById('estadoTextoTU');
         if (!c || !t) return;
         c.style.display = 'block'; t.textContent = mensaje;
-        // Paleta pastel zen
         const styles = {
-            'escribiendo': {bg:'#fdf6e3', bc:'#e8d5a3', co:'#7a6220'},   // amarillo suave
-            'guardando':   {bg:'#e8f0fe', bc:'#a8c7fa', co:'#1a4fa0'},   // azul lavanda
-            'success':     {bg:'#e8f5f0', bc:'#86b8a6', co:'#2d4a3e'},   // verde menta
-            'error':       {bg:'#fde8eb', bc:'#d89aa3', co:'#6b2d34'}    // rosa viejo
+            'escribiendo': {bg:'#fdf6e3', bc:'#e8d5a3', co:'#7a6220'},
+            'guardando':   {bg:'#e8f0fe', bc:'#a8c7fa', co:'#1a4fa0'},
+            'success':     {bg:'#e8f5f0', bc:'#86b8a6', co:'#2d4a3e'},
+            'error':       {bg:'#fde8eb', bc:'#d89aa3', co:'#6b2d34'}
         };
         const s = styles[tipo] || {bg:'#f0f7f4', bc:'#b8d8c8', co:'#2d4a3e'};
         c.style.background = s.bg; c.style.borderColor = s.bc; c.style.color = s.co;
@@ -240,10 +239,10 @@
     }
 
     // ==========================================
-    // 🔹 PROCESAR SIGUIENTE ESTUDIANTE
+    // 🔹 PROCESAR SIGUIENTE ESTUDIANTE (CON TRAZAS)
     // ==========================================
     async function procesarSiguienteEstudiante() {
-        if (procesoPausado) return;
+        if (procesoPausado) { console.log('⏸ Pausado, salgo'); return; }
 
         if (estudianteActual >= estudiantes.length) {
             actualizarEstado(`🌿 Completado: ${estudianteActual} estudiantes`, 'success');
@@ -252,11 +251,13 @@
         }
 
         const estudiante = estudiantes[estudianteActual];
+        console.log('════════ ESTUDIANTE', estudianteActual + 1, '════════', estudiante.cedula, estudiante.nombre);
         actualizarEstado(`📝 Procesando: ${estudiante.nombre}`, 'escribiendo');
 
+        // PASO 1: buscar botón
         const btnSeleccionar = await buscarBotonSeleccionar(estudiante.cedula);
+        console.log('Paso1 buscarSeleccionar →', btnSeleccionar ? 'ENCONTRADO' : 'NO ENCONTRADO');
         if (!btnSeleccionar) {
-            console.error('❌ No se encontró botón Seleccionar para:', estudiante.cedula);
             actualizarEstado(`❌ No encontrado: ${estudiante.cedula}`, 'error');
             estudianteActual++;
             actualizarBarraProgreso(estudianteActual, estudiantes.length);
@@ -265,24 +266,27 @@
             return;
         }
 
+        // PASO 2: click
         btnSeleccionar.click();
-        actualizarEstado(`⏳ Esperando carga de pantalla...`, 'escribiendo');
+        console.log('Paso2 click Seleccionar → OK, esperando carga...');
         await esperar(3000);
-        await esperar(500);
 
+        // PASO 3: llenar
         const exito = await llenarHabilidades(estudiante);
+        console.log('Paso3 llenarHabilidades →', exito ? 'OK' : 'FALLO');
 
         if (exito) {
+            // PASO 4: guardar
             await guardarCalificacion();
             await esperar(2000);
+            // PASO 5: volver
             await volverALista();
             await esperar(2000);
-
             estudianteActual++;
             actualizarBarraProgreso(estudianteActual, estudiantes.length);
             actualizarEstado(`✅ ${estudiante.nombre} completado`, 'success');
         } else {
-            actualizarEstado(`❌ Error al llenar habilidades de ${estudiante.nombre}`, 'error');
+            actualizarEstado(`❌ Error al llenar de ${estudiante.nombre}`, 'error');
             estudianteActual++;
             await volverALista();
             await esperar(1500);
@@ -293,15 +297,17 @@
     }
 
     // ==========================================
-    // 🔹 BUSCAR BOTÓN SELECCIONAR POR CÉDULA
+    // 🔹 BUSCAR BOTÓN SELECCIONAR (CON TRAZAS)
     // ==========================================
     async function buscarBotonSeleccionar(cedula) {
         const filas = document.querySelectorAll('table tbody tr');
+        console.log('   filas en tabla:', filas.length);
         for (const fila of filas) {
             const celdas = fila.querySelectorAll('td');
             for (const celda of celdas) {
                 if (celda.textContent.trim().includes(cedula)) {
                     const btn = fila.querySelector('button');
+                    console.log('   cédula encontrada, botón:', btn ? btn.textContent.trim() : 'NINGUNO');
                     if (btn && btn.textContent.includes('Seleccionar')) return btn;
                 }
             }
@@ -310,16 +316,19 @@
     }
 
     // ==========================================
-    // 🔹 LLENAR 9 HABILIDADES
+    // 🔹 LLENAR 9 HABILIDADES (CON TRAZAS)
     // ==========================================
     async function llenarHabilidades(estudiante) {
-        const selects = Array.from(document.querySelectorAll('select')).filter(s =>
+        const todos = Array.from(document.querySelectorAll('select'));
+        const selects = todos.filter(s =>
             Array.from(s.options).some(o =>
                 ['Siempre','Frecuentemente','Ocasionalmente','Nada'].some(t =>
                     o.textContent.trim().toLowerCase().includes(t.toLowerCase()))));
 
+        console.log('   selects totales:', todos.length, '| de habilidad:', selects.length);
         if (selects.length < 9) {
-            console.error('❌ No se encontraron 9 selects de habilidad (encontrados:', selects.length, ')');
+            console.error('❌ Faltan selects de habilidad. Opciones del 1er select:',
+                selects[0] ? Array.from(selects[0].options).map(o=>o.textContent.trim()) : 'n/a');
             return false;
         }
 
@@ -329,11 +338,9 @@
             const sel = selects[i];
             const nivelTexto = mapaNiveles[hab.nivel_codigo] || hab.nivel_etiqueta;
             if (!nivelTexto) continue;
-
             const opcion = Array.from(sel.options).find(op =>
                 op.value.toUpperCase().trim() === nivelTexto.toUpperCase() ||
                 op.textContent.toUpperCase().trim() === nivelTexto.toUpperCase());
-
             if (opcion) {
                 sel.value = opcion.value;
                 sel.dispatchEvent(new Event('input',  { bubbles: true }));
@@ -342,12 +349,11 @@
                 llenadas++;
                 await esperar(120);
             } else {
-                console.warn('⚠️ Opción no encontrada:', nivelTexto, 'para', hab.nombre);
+                console.warn('⚠️ No hay opción para', nivelTexto, 'en', hab.nombre);
             }
         }
-
         contadorHabilidadesLlenadas += llenadas;
-        console.log('✅ Habilidades llenadas:', llenadas, '/', estudiante.habilidades.length);
+        console.log('   habilidades llenadas:', llenadas, '/', estudiante.habilidades.length);
         return llenadas > 0;
     }
 
@@ -378,13 +384,16 @@
     }
 
     // ==========================================
-    // 🔹 VOLVER A LA LISTA
+    // 🔹 VOLVER A LA LISTA (CON TRAZAS)
     // ==========================================
     async function volverALista() {
         const btn = Array.from(document.querySelectorAll('button')).find(b =>
             b.textContent.includes('Anterior') || b.textContent.includes('Volver'));
-        if (btn) { btn.click(); console.log('✅ Volviendo a la lista'); }
-        else { window.history.back(); console.log('✅ history.back()'); }
+        if (btn) { btn.click(); console.log('   volver → clic en', btn.textContent.trim()); }
+        else {
+            console.log('   volver → no hay botón Anterior, uso history.back()');
+            window.history.back();
+        }
     }
 
     // ==========================================
