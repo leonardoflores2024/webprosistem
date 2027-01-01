@@ -2,7 +2,7 @@
 // @name         Importar Habilidades TU - Educarecuador
 // @namespace    http://tampermonkey.net/
 // @version      2.0
-// @description  Importar 9 habilidades por estudiante - Fix: filtro selects + paginación + guardado único
+// @description  Importar 9 habilidades por estudiante - Feedback visual en tiempo real
 // @author       Tú
 // @match        https://academico.educarecuador.gob.ec/*
 // @match        *://*.educarecuador.gob.ec/*
@@ -13,7 +13,7 @@
 (function() {
     'use strict';
 
-    console.log('🌿 Script TU v2.4 - Fix selects + paginación + guardado');
+    console.log('🌿 Script TU v2.5 - Feedback visual de habilidades');
 
     // ==========================================
     // VARIABLES GLOBALES
@@ -254,7 +254,7 @@
     }
 
     // ==========================================
-    // 🔹 PROCESAR SIGUIENTE ESTUDIANTE (con paginación)
+    // 🔹 PROCESAR SIGUIENTE ESTUDIANTE
     // ==========================================
     async function procesarSiguienteEstudiante() {
         if (procesoPausado) { console.log('⏸ Pausado'); return; }
@@ -300,7 +300,6 @@
         let n = 0;
         for (let i = 0; i < 24; i++) {
             await esperar(500);
-            // FIX: buscar selects que NO sean el de trimestre (todos los demás son habilidades)
             const todos = Array.from(document.querySelectorAll('select'));
             const habilidades = todos.filter(s => s.id !== 'trimestreSeleccionado');
             n = habilidades.length;
@@ -315,12 +314,11 @@
             await procesarSiguienteEstudiante(); return;
         }
 
-        // PASO 4: llenar habilidades
+        // PASO 4: llenar habilidades (con feedback visual)
         const exito = await llenarHabilidades(estudiante);
         console.log('Paso4 llenarHabilidades →', exito ? 'OK' : 'FALLO');
 
         if (exito) {
-            // PASO 5: guardar (un solo botón al final)
             await guardarCalificacion();
             await esperar(2000);
             await volverALista();
@@ -339,18 +337,15 @@
     }
 
     // ==========================================
-    // 🔹 BUSCAR BOTÓN CON PAGINACIÓN ⭐ NUEVO
+    // 🔹 BUSCAR BOTÓN CON PAGINACIÓN
     // ==========================================
     async function buscarBotonConPaginacion(cedula) {
-        // Intentar hasta 3 páginas
         for (let pagina = 1; pagina <= 3; pagina++) {
             console.log(`   Buscando cédula en página ${pagina}...`);
-            
-            // Esperar a que la tabla se renderice
             await esperar(1000);
             const filas = document.querySelectorAll('table tbody tr');
             console.log('   filas en tabla:', filas.length);
-            
+
             for (const fila of filas) {
                 const celdas = fila.querySelectorAll('td');
                 for (const celda of celdas) {
@@ -362,7 +357,6 @@
                 }
             }
 
-            // Si no encontró, buscar botón "Siguiente" para ir a la siguiente página
             if (pagina < 3) {
                 const btnSiguiente = Array.from(document.querySelectorAll('button')).find(b =>
                     b.textContent.trim().toLowerCase().includes('siguiente') ||
@@ -382,14 +376,13 @@
     }
 
     // ==========================================
-    // 🔹 LLENAR 9 HABILIDADES (filtro corregido) ⭐
+    // 🔹 LLENAR 9 HABILIDADES (con feedback visual) ⭐
     // ==========================================
     async function llenarHabilidades(estudiante) {
-        // FIX: tomar TODOS los selects excepto el de trimestre
         const todos = Array.from(document.querySelectorAll('select'));
         const selects = todos.filter(s => s.id !== 'trimestreSeleccionado');
 
-        console.log('   selects totales:', todos.length, '| de habilidad:', selects.length);
+        console.log('   selects de habilidad:', selects.length);
         if (selects.length < 9) {
             console.error('❌ Faltan selects de habilidad.');
             return false;
@@ -402,7 +395,12 @@
             const nivelTexto = mapaNiveles[hab.nivel_codigo] || hab.nivel_etiqueta;
             if (!nivelTexto) continue;
 
-            // Buscar opción por texto (Siempre, Frecuentemente, etc.)
+            // Feedback visual en el panel: qué habilidad se está actualizando
+            actualizarEstado(
+                `🔄 ${i + 1}/9: ${hab.nombre} → ${nivelTexto}`,
+                'guardando'
+            );
+
             const opcion = Array.from(sel.options).find(op =>
                 op.textContent.toUpperCase().trim() === nivelTexto.toUpperCase() ||
                 op.value.toUpperCase().trim() === nivelTexto.toUpperCase()
@@ -413,11 +411,25 @@
                 sel.dispatchEvent(new Event('input',  { bubbles: true }));
                 sel.dispatchEvent(new Event('change', { bubbles: true }));
                 sel.dispatchEvent(new Event('blur',   { bubbles: true }));
+
+                // Efecto visual temporal en el select (borde verde)
+                const bordeOriginal = sel.style.border;
+                sel.style.transition = 'border 0.3s, background 0.3s';
+                sel.style.border = '2px solid #28c76f';
+                sel.style.background = '#e8f5f0';
+                setTimeout(() => {
+                    sel.style.border = bordeOriginal || '';
+                    sel.style.background = '';
+                }, 1500);
+
                 llenadas++;
                 await esperar(120);
             } else {
-                console.warn('⚠️ No hay opción para', nivelTexto, 'en', hab.nombre, 
-                    '| opciones disponibles:', Array.from(sel.options).map(o => o.textContent.trim()));
+                console.warn('⚠️ No hay opción para', nivelTexto, 'en', hab.nombre,
+                    '| opciones:', Array.from(sel.options).map(o => o.textContent.trim()));
+                // Marcar en rojo si no se pudo llenar
+                sel.style.border = '2px solid #ea5455';
+                setTimeout(() => { sel.style.border = ''; }, 2000);
             }
         }
 
@@ -427,10 +439,9 @@
     }
 
     // ==========================================
-    // 🔹 GUARDAR CALIFICACIÓN (un solo botón)
+    // 🔹 GUARDAR CALIFICACIÓN
     // ==========================================
     async function guardarCalificacion() {
-        // Esperar a que aparezca el botón Guardar
         let btnGuardar = null;
         for (let i = 0; i < 10; i++) {
             btnGuardar = Array.from(document.querySelectorAll('button')).find(btn =>
@@ -441,6 +452,7 @@
         }
 
         if (btnGuardar) {
+            actualizarEstado('💾 Guardando calificación...', 'guardando');
             btnGuardar.click();
             console.log('✅ Clic en Guardar:', btnGuardar.textContent.trim());
             await esperar(1500);
@@ -461,18 +473,17 @@
     }
 
     // ==========================================
-    // 🔹 VOLVER A LA LISTA (esperar render)
+    // 🔹 VOLVER A LA LISTA
     // ==========================================
     async function volverALista() {
         const btn = Array.from(document.querySelectorAll('button')).find(b =>
             b.textContent.includes('Anterior') || b.textContent.includes('Volver')
         );
-        if (btn) { 
-            btn.click(); 
+        if (btn) {
+            btn.click();
             console.log('   volver → clic en', btn.textContent.trim());
-            // Esperar a que la lista se renderice
             await esperar(2000);
-        } else { 
+        } else {
             console.log('   volver → history.back()');
             window.history.back();
             await esperar(2000);
