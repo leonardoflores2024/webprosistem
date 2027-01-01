@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Importar Calificaciones - Educarecuador
 // @namespace    http://tampermonkey.net/
-// @version      21.13
+// @version      20.0
 // @description  Importar automático - Validación con coincidencia parcial flexible + Panel arrastrable + Info visible + FIX BLUR + SOPORTE LETRAS (A+,B-,etc) + CONFIRMA "Sí, guardar" SOLO (SweetAlert interno)
 // @author       Tú
 // @match        https://academico.educarecuador.gob.ec/*
