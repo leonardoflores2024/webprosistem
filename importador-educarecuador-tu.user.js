@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Importar Habilidades TU - Educarecuador
 // @namespace    http://tampermonkey.net/
-// @version      2.2
-// @description  Importar 9 habilidades por estudiante - Panel ZEN + diagnóstico completo
+// @version      2.3
+// @description  Importar 9 habilidades por estudiante - Panel ZEN + trimestre por id + SPA-safe
 // @author       Tú
 // @match        https://academico.educarecuador.gob.ec/*
 // @match        *://*.educarecuador.gob.ec/*
@@ -13,7 +13,7 @@
 (function() {
     'use strict';
 
-    console.log('🌿 Script TU v2.2 - Diagnóstico completo');
+    console.log('🌿 Script TU v2.3 - Trimestre por id + SPA-safe');
 
     // ==========================================
     // VARIABLES GLOBALES
@@ -34,7 +34,7 @@
     };
 
     // ==========================================
-    // 🔹 OBSERVER MODAL
+    // 🔹 OBSERVER MODAL (SweetAlert "¿Estás seguro?")
     // ==========================================
     function iniciarObserverModal() {
         const observer = new MutationObserver((mutations) => {
@@ -91,7 +91,7 @@
     }
 
     // ==========================================
-    // 🔹 CREAR PANEL - PALETA ZEN
+    // 🔹 CREAR PANEL - PALETA ZEN 🌿
     // ==========================================
     function crearPanel() {
         if (document.getElementById('panel-tu-importador')) return;
@@ -108,8 +108,8 @@
                     <div style="background: #e8f5f0; border: 1px solid #b8d8c8; border-left: 4px solid #86b8a6; padding: 12px; border-radius: 6px; margin-bottom: 16px; font-size: 13px; color: #2d4a3e;">
                         <strong>🌱 Acciones:</strong><br>
                         1. Copie las habilidades desde www.webprosistem.com<br>
-                        2. Abra la asignatura y <strong>seleccione el trimestre</strong> en la página<br>
-                        3. Haga clic en INICIAR (el trimestre se toma de la página)
+                        2. Abra la asignatura (lista de estudiantes)<br>
+                        3. El trimestre se toma del JSON de cada estudiante
                     </div>
                     <button id="btnIniciarTU" style="width: 100%; padding: 12px; background: linear-gradient(135deg, #6fa88a 0%, #86b8a6 100%); color: white; border: none; border-radius: 6px; font-weight: 600; font-size: 15px; cursor: pointer; margin-bottom: 10px; box-shadow: 0 2px 6px rgba(111,168,138,0.3);">▶ INICIAR COPIADO</button>
                     <button id="btnContinuarTU" style="width: 100%; padding: 12px; background: linear-gradient(135deg, #7aa2d4 0%, #9bb8e0 100%); color: white; border: none; border-radius: 6px; font-weight: 600; font-size: 15px; cursor: pointer; margin-bottom: 10px; display: none; box-shadow: 0 2px 6px rgba(122,162,212,0.3);">⏭ CONTINUAR</button>
@@ -170,65 +170,7 @@
     }
 
     // ==========================================
-    // 🔹 LEER TRIMESTRE DE LA PÁGINA
-    // ==========================================
-    function leerTrimestreInterno() {
-        const selects = Array.from(document.querySelectorAll('select'));
-        for (const sel of selects) {
-            const txt = (sel.value || '') + ' ' + (sel.options[sel.selectedIndex]?.textContent || '');
-            const m = txt.toUpperCase().match(/TRIMESTRE\s*\d+/);
-            if (m) return m[0];
-        }
-        const todo = document.body.innerText.toUpperCase();
-        const m2 = todo.match(/TRIMESTRE\s*\d+/);
-        return m2 ? m2[0] : '';
-    }
-
-// ==========================================
-// 🔹 SELECCIONAR TRIMESTRE EN LA PÁGINA
-// ==========================================
-async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
-    if (!trimestreObjetivo) { console.warn('⚠️ Sin trimestre objetivo'); return false; }
-
-    // Normalizar: "TRIMESTRE 1"
-    const objetivo = trimestreObjetivo.toUpperCase().trim();
-
-    // Buscar el select cuyas OPCIONES contengan "TRIMESTRE"
-    const selects = Array.from(document.querySelectorAll('select'));
-    const selTrim = selects.find(s =>
-        Array.from(s.options).some(o => /TRIMESTRE\s*\d/.test(o.textContent.toUpperCase()))
-    );
-
-    if (!selTrim) {
-        console.error('❌ No se encontró el select de trimestre. Selects en página:', selects.length);
-        return false;
-    }
-
-    console.log('   Select de trimestre encontrado. Opciones:',
-        Array.from(selTrim.options).map(o => o.textContent.trim()));
-
-    // Buscar la opción cuyo texto contenga el número del trimestre
-    const numero = (objetivo.match(/\d+/) || [])[0];
-    const opcion = Array.from(selTrim.options).find(op => {
-        const t = op.textContent.toUpperCase();
-        return numero && t.includes('TRIMESTRE') && t.includes(numero);
-    });
-
-    if (!opcion) {
-        console.error('❌ Opción de trimestre no encontrada para:', objetivo);
-        return false;
-    }
-
-    selTrim.value = opcion.value;
-    selTrim.dispatchEvent(new Event('input',  { bubbles: true }));
-    selTrim.dispatchEvent(new Event('change', { bubbles: true }));
-    selTrim.dispatchEvent(new Event('blur',   { bubbles: true }));
-    console.log('✅ Trimestre seleccionado en página:', opcion.textContent.trim());
-    return true;
-}
-    
-    // ==========================================
-    // 🔹 LEER JSON DEL PORTAPAPELES
+    // 🔹 LEER JSON DEL PORTAPAPELES (con prompt de respaldo)
     // ==========================================
     async function leerJSON() {
         let texto = '';
@@ -238,11 +180,53 @@ async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
             texto = window.prompt('Pega aquí el JSON copiado (Ctrl+V) y pulsa Aceptar:');
         }
         if (!texto || texto.trim() === '') { alert('❌ Copie calificaciones primero'); return null; }
+        texto = texto.trim();
+        if (texto[0] !== '{' && texto[0] !== '[') {
+            alert('❌ El portapapeles no es JSON.\n\nPrimeros 80 chars:\n' + texto.substring(0, 80));
+            return null;
+        }
         try {
             let datos = JSON.parse(texto);
             if (!Array.isArray(datos)) datos = [datos];
             return datos;
         } catch (e) { alert('❌ Error: ' + e.message); return null; }
+    }
+
+    // ==========================================
+    // 🔹 SELECCIONAR TRIMESTRE (por id real) ⭐
+    // ==========================================
+    async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
+        if (!trimestreObjetivo) return false;
+        const numero = (trimestreObjetivo.match(/\d+/) || [])[0];   // "1" de "TRIMESTRE 1"
+
+        // Esperar hasta 8s a que Angular pinte el select de trimestre
+        let sel = null;
+        for (let i = 0; i < 16; i++) {
+            sel = document.getElementById('trimestreSeleccionado');
+            if (sel && sel.options.length > 0) break;
+            await esperar(500);
+        }
+        if (!sel) { console.error('❌ No existe #trimestreSeleccionado'); return false; }
+
+        // Opción cuyo texto contenga "TRIMESTRE N"
+        const opcion = Array.from(sel.options).find(op =>
+            op.textContent.toUpperCase().includes('TRIMESTRE') &&
+            (!numero || op.textContent.includes(numero))
+        );
+        if (!opcion) {
+            console.error('❌ Opción no hallada. Disponibles:',
+                Array.from(sel.options).map(o => o.textContent.trim()));
+            return false;
+        }
+
+        // Asignar el value REAL (ej. "0: 61") + disparar change para Angular
+        sel.value = opcion.value;
+        sel.dispatchEvent(new Event('input',  { bubbles: true }));
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        sel.dispatchEvent(new Event('blur',   { bubbles: true }));
+        console.log('✅ Trimestre:', opcion.textContent.trim(), '→ value', opcion.value);
+        await esperar(800);   // dejar que Angular cargue los 9 campos
+        return true;
     }
 
     // ==========================================
@@ -257,14 +241,6 @@ async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
             alert('❌ El JSON no tiene campo "habilidades" (array)'); return;
         }
 
-        trimestreSeleccionado = leerTrimestreInterno();
-        if (!trimestreSeleccionado) {
-            trimestreSeleccionado = datos[0].periodo || '';
-            console.log('⚠️ No se detectó trimestre en la página, usando JSON:', trimestreSeleccionado);
-        } else {
-            console.log('✅ Trimestre detectado en la página:', trimestreSeleccionado);
-        }
-
         estudiantes = datos;
         estudianteActual = 0;
         procesoActivo = true;
@@ -272,20 +248,21 @@ async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
         cleanupRealizado = false;
         contadorHabilidadesLlenadas = 0;
         contadorHabilidadesTotal = estudiantes.length * (estudiantes[0].habilidades?.length || 9);
+        trimestreSeleccionado = estudiantes[0].periodo || '';
 
         document.getElementById('btnIniciarTU').style.display = 'none';
         document.getElementById('progresoContainerTU').style.display = 'block';
         actualizarBarraProgreso(0, estudiantes.length);
-        actualizarEstado('🌱 Iniciando... Trimestre: ' + trimestreSeleccionado, 'escribiendo');
+        actualizarEstado('🌱 Iniciando... ' + estudiantes.length + ' estudiantes', 'escribiendo');
 
         await procesarSiguienteEstudiante();
     }
 
     // ==========================================
-    // 🔹 PROCESAR SIGUIENTE ESTUDIANTE (CON TRAZAS)
+    // 🔹 PROCESAR SIGUIENTE ESTUDIANTE (orden SPA-safe) ⭐
     // ==========================================
     async function procesarSiguienteEstudiante() {
-        if (procesoPausado) { console.log('⏸ Pausado, salgo'); return; }
+        if (procesoPausado) { console.log('⏸ Pausado'); return; }
 
         if (estudianteActual >= estudiantes.length) {
             actualizarEstado(`🌿 Completado: ${estudianteActual} estudiantes`, 'success');
@@ -295,9 +272,9 @@ async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
 
         const estudiante = estudiantes[estudianteActual];
         console.log('════════ ESTUDIANTE', estudianteActual + 1, '════════', estudiante.cedula, estudiante.nombre);
-        actualizarEstado(`📝 Procesando: ${estudiante.nombre}`, 'escribiendo');
+        actualizarEstado(`📝 ${estudiante.nombre}`, 'escribiendo');
 
-        // PASO 1: buscar botón
+        // PASO 1: buscar botón Seleccionar por cédula
         const btnSeleccionar = await buscarBotonSeleccionar(estudiante.cedula);
         console.log('Paso1 buscarSeleccionar →', btnSeleccionar ? 'ENCONTRADO' : 'NO ENCONTRADO');
         if (!btnSeleccionar) {
@@ -311,28 +288,53 @@ async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
 
         // PASO 2: click
         btnSeleccionar.click();
-        console.log('Paso2 click Seleccionar → OK, esperando carga...');
-        await esperar(3000);
+        console.log('Paso2 click Seleccionar → esperando select de trimestre...');
+        await esperar(1500);
 
-        // PASO 3: llenar
+        // PASO 2.5: seleccionar trimestre (espera a que exista el select)
+        const trimOk = await seleccionarTrimestreEnPagina(estudiante.periodo);
+        console.log('Paso2.5 trimestre →', trimOk ? 'OK' : 'FALLO');
+        if (!trimOk) {
+            actualizarEstado(`❌ Trimestre no seleccionable: ${estudiante.nombre}`, 'error');
+            estudianteActual++;
+            await volverALista(); await esperar(1500);
+            await procesarSiguienteEstudiante(); return;
+        }
+
+        // PASO 3: esperar los 9 selects de habilidad (aparecen tras elegir trimestre)
+        let n = 0;
+        for (let i = 0; i < 24; i++) {
+            await esperar(500);
+            n = Array.from(document.querySelectorAll('select')).filter(s =>
+                Array.from(s.options).some(o => /Siempre|Frecuentemente|Ocasionalmente|Nada/i.test(o.textContent))
+            ).length;
+            if (n >= 9) break;
+            if (i % 4 === 0) console.log('   ...esperando 9 selects, hay', n);
+        }
+        if (n < 9) {
+            console.error('❌ No cargaron los 9 selects (hay', n, ')');
+            actualizarEstado(`❌ No cargó pantalla de ${estudiante.nombre}`, 'error');
+            estudianteActual++;
+            await volverALista(); await esperar(1500);
+            await procesarSiguienteEstudiante(); return;
+        }
+
+        // PASO 4: llenar habilidades
         const exito = await llenarHabilidades(estudiante);
-        console.log('Paso3 llenarHabilidades →', exito ? 'OK' : 'FALLO');
+        console.log('Paso4 llenarHabilidades →', exito ? 'OK' : 'FALLO');
 
         if (exito) {
-            // PASO 4: guardar
             await guardarCalificacion();
             await esperar(2000);
-            // PASO 5: volver
             await volverALista();
             await esperar(2000);
             estudianteActual++;
             actualizarBarraProgreso(estudianteActual, estudiantes.length);
             actualizarEstado(`✅ ${estudiante.nombre} completado`, 'success');
         } else {
-            actualizarEstado(`❌ Error al llenar de ${estudiante.nombre}`, 'error');
+            actualizarEstado(`❌ Error llenando ${estudiante.nombre}`, 'error');
             estudianteActual++;
-            await volverALista();
-            await esperar(1500);
+            await volverALista(); await esperar(1500);
         }
 
         await esperar(1000);
@@ -340,7 +342,7 @@ async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
     }
 
     // ==========================================
-    // 🔹 BUSCAR BOTÓN SELECCIONAR (CON TRAZAS)
+    // 🔹 BUSCAR BOTÓN SELECCIONAR POR CÉDULA
     // ==========================================
     async function buscarBotonSeleccionar(cedula) {
         const filas = document.querySelectorAll('table tbody tr');
@@ -359,19 +361,17 @@ async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
     }
 
     // ==========================================
-    // 🔹 LLENAR 9 HABILIDADES (CON TRAZAS)
+    // 🔹 LLENAR 9 HABILIDADES
     // ==========================================
     async function llenarHabilidades(estudiante) {
-        const todos = Array.from(document.querySelectorAll('select'));
-        const selects = todos.filter(s =>
+        const selects = Array.from(document.querySelectorAll('select')).filter(s =>
             Array.from(s.options).some(o =>
                 ['Siempre','Frecuentemente','Ocasionalmente','Nada'].some(t =>
                     o.textContent.trim().toLowerCase().includes(t.toLowerCase()))));
 
-        console.log('   selects totales:', todos.length, '| de habilidad:', selects.length);
+        console.log('   selects de habilidad:', selects.length);
         if (selects.length < 9) {
-            console.error('❌ Faltan selects de habilidad. Opciones del 1er select:',
-                selects[0] ? Array.from(selects[0].options).map(o=>o.textContent.trim()) : 'n/a');
+            console.error('❌ Faltan selects de habilidad.');
             return false;
         }
 
@@ -381,9 +381,11 @@ async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
             const sel = selects[i];
             const nivelTexto = mapaNiveles[hab.nivel_codigo] || hab.nivel_etiqueta;
             if (!nivelTexto) continue;
+
             const opcion = Array.from(sel.options).find(op =>
                 op.value.toUpperCase().trim() === nivelTexto.toUpperCase() ||
                 op.textContent.toUpperCase().trim() === nivelTexto.toUpperCase());
+
             if (opcion) {
                 sel.value = opcion.value;
                 sel.dispatchEvent(new Event('input',  { bubbles: true }));
@@ -395,6 +397,7 @@ async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
                 console.warn('⚠️ No hay opción para', nivelTexto, 'en', hab.nombre);
             }
         }
+
         contadorHabilidadesLlenadas += llenadas;
         console.log('   habilidades llenadas:', llenadas, '/', estudiante.habilidades.length);
         return llenadas > 0;
@@ -427,16 +430,13 @@ async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
     }
 
     // ==========================================
-    // 🔹 VOLVER A LA LISTA (CON TRAZAS)
+    // 🔹 VOLVER A LA LISTA
     // ==========================================
     async function volverALista() {
         const btn = Array.from(document.querySelectorAll('button')).find(b =>
             b.textContent.includes('Anterior') || b.textContent.includes('Volver'));
         if (btn) { btn.click(); console.log('   volver → clic en', btn.textContent.trim()); }
-        else {
-            console.log('   volver → no hay botón Anterior, uso history.back()');
-            window.history.back();
-        }
+        else { console.log('   volver → history.back()'); window.history.back(); }
     }
 
     // ==========================================
