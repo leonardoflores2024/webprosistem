@@ -2,7 +2,7 @@
 // @name         Importar Habilidades TU - Educarecuador
 // @namespace    http://tampermonkey.net/
 // @version      1.0
-// @description  Importar 9 habilidades por estudiante - Panel estilo OVP + arrastrable + trimestre interno
+// @description  Importar 9 habilidades por estudiante - Panel ZEN (verde menta) + arrastrable + trimestre interno
 // @author       Tú
 // @match        https://academico.educarecuador.gob.ec/*
 // @match        *://*.educarecuador.gob.ec/*
@@ -13,7 +13,7 @@
 (function() {
     'use strict';
 
-    console.log('🚀 Script TU v2.0 - Panel estilo OVP + trimestre interno');
+    console.log('🌿 Script TU v2.1 - Panel ZEN (verde menta)');
 
     // ==========================================
     // VARIABLES GLOBALES
@@ -34,7 +34,7 @@
     };
 
     // ==========================================
-    // 🔹 OBSERVER MODAL (igual que OVP)
+    // 🔹 OBSERVER MODAL
     // ==========================================
     function iniciarObserverModal() {
         const observer = new MutationObserver((mutations) => {
@@ -65,7 +65,7 @@
     }
 
     // ==========================================
-    // 🔹 ARRASTRAR PANEL (igual que OVP)
+    // 🔹 ARRASTRAR PANEL
     // ==========================================
     function hacerArrastrable() {
         const panel = document.getElementById('panel-tu-importador');
@@ -91,7 +91,7 @@
     }
 
     // ==========================================
-    // 🔹 CREAR PANEL (ESTILO IDÉNTICO AL OVP)
+    // 🔹 CREAR PANEL - PALETA ZEN (verde menta/salvia) 🌿
     // ==========================================
     function crearPanel() {
         if (document.getElementById('panel-tu-importador')) return;
@@ -99,31 +99,31 @@
         container.id = 'panel-tu-importador';
         container.style.cssText = 'position: fixed; top: 100px; right: 20px; z-index: 99999; cursor: move;';
         container.innerHTML = `
-            <div style="background: #C8C8C8; border: 1px solid #dee2e6; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); color: #212529; font-family: sans-serif; min-width: 420px;">
-                <div id="panelHeaderTU" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #adb5bd; color: white; border-radius: 8px 8px 0 0; cursor: move;">
-                    <h3 style="margin: 0; font-size: 16px;">📋 Importador de Habilidades TU</h3>
-                    <button id="btnCerrarPanelTU" style="background: rgba(255,255,255,0.2); border:none; color:white; width:30px; height:30px; border-radius:4px; cursor:pointer;">×</button>
+            <div style="background: #f0f7f4; border: 1px solid #b8d8c8; border-radius: 10px; box-shadow: 0 4px 16px rgba(134,184,166,0.25); color: #2d4a3e; font-family: 'Segoe UI', sans-serif; min-width: 420px;">
+                <div id="panelHeaderTU" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: linear-gradient(135deg, #86b8a6 0%, #6fa88a 100%); color: white; border-radius: 10px 10px 0 0; cursor: move; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                    <h3 style="margin: 0; font-size: 16px; font-weight: 500;">🌿 Importador de Habilidades TU</h3>
+                    <button id="btnCerrarPanelTU" style="background: rgba(255,255,255,0.25); border:none; color:white; width:28px; height:28px; border-radius:50%; cursor:pointer; font-size:16px; line-height:1;">×</button>
                 </div>
                 <div style="padding: 20px;">
-                    <div style="background: #fafafa; border: 1px solid #9ec5fe; border-left: 4px solid #adb5bd; padding: 12px; border-radius: 6px; margin-bottom: 16px; font-size: 13px;">
-                        <strong>🔐 Acciones:</strong><br>
+                    <div style="background: #e8f5f0; border: 1px solid #b8d8c8; border-left: 4px solid #86b8a6; padding: 12px; border-radius: 6px; margin-bottom: 16px; font-size: 13px; color: #2d4a3e;">
+                        <strong>🌱 Acciones:</strong><br>
                         1. Copie las habilidades desde www.webprosistem.com<br>
                         2. Abra la asignatura y <strong>seleccione el trimestre</strong> en la página<br>
                         3. Haga clic en INICIAR (el trimestre se toma de la página)
                     </div>
-                    <button id="btnIniciarTU" style="width: 100%; padding: 12px; background: #ffc107; color: #212529; border: none; border-radius: 6px; font-weight: 600; font-size: 15px; cursor: pointer; margin-bottom: 10px;">▶ INICIAR COPIADO</button>
-                    <button id="btnContinuarTU" style="width: 100%; padding: 12px; background: #0d6efd; color: white; border: none; border-radius: 6px; font-weight: 600; font-size: 15px; cursor: pointer; margin-bottom: 10px; display: none;">⏭ CONTINUAR</button>
-                    <button id="btnFinalizarTU" style="width: 100%; padding: 12px; background: #dc3545; color: white; border: none; border-radius: 6px; font-weight: 600; font-size: 15px; cursor: pointer; margin-bottom: 10px; display: none;">PROCESO FINALIZADO</button>
+                    <button id="btnIniciarTU" style="width: 100%; padding: 12px; background: linear-gradient(135deg, #6fa88a 0%, #86b8a6 100%); color: white; border: none; border-radius: 6px; font-weight: 600; font-size: 15px; cursor: pointer; margin-bottom: 10px; box-shadow: 0 2px 6px rgba(111,168,138,0.3);">▶ INICIAR COPIADO</button>
+                    <button id="btnContinuarTU" style="width: 100%; padding: 12px; background: linear-gradient(135deg, #7aa2d4 0%, #9bb8e0 100%); color: white; border: none; border-radius: 6px; font-weight: 600; font-size: 15px; cursor: pointer; margin-bottom: 10px; display: none; box-shadow: 0 2px 6px rgba(122,162,212,0.3);">⏭ CONTINUAR</button>
+                    <button id="btnFinalizarTU" style="width: 100%; padding: 12px; background: linear-gradient(135deg, #c97b84 0%, #d89aa3 100%); color: white; border: none; border-radius: 6px; font-weight: 600; font-size: 15px; cursor: pointer; margin-bottom: 10px; display: none; box-shadow: 0 2px 6px rgba(201,123,132,0.3);">PROCESO FINALIZADO</button>
                     <div id="progresoContainerTU" style="display: none; margin-top: 16px;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:13px;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:13px; color: #2d4a3e;">
                             <span id="progresoTextoTU">Progreso...</span>
-                            <span id="progresoPorcentajeTU" style="color:#0d6efd; font-weight:600;">0%</span>
+                            <span id="progresoPorcentajeTU" style="color:#6fa88a; font-weight:600;">0%</span>
                         </div>
-                        <div style="width:100%;height:20px;background:#e9ecef;border-radius:10px;overflow:hidden;">
-                            <div id="barraProgresoTU" style="width:0%;height:100%;background:linear-gradient(90deg, #198754 0%, #20c997 100%);transition:width 0.3s ease;"></div>
+                        <div style="width:100%;height:20px;background:#e0ede7;border-radius:10px;overflow:hidden;">
+                            <div id="barraProgresoTU" style="width:0%;height:100%;background:linear-gradient(90deg, #86b8a6 0%, #6fa88a 100%);transition:width 0.3s ease;"></div>
                         </div>
                     </div>
-                    <div id="estadoContainerTU" style="margin-top: 16px; padding: 12px; border-radius: 6px; font-size: 14px; font-weight: 500; text-align: center; display: none;">
+                    <div id="estadoContainerTU" style="margin-top: 16px; padding: 12px; border-radius: 6px; font-size: 14px; font-weight: 500; text-align: center; display: none; border: 1px solid;">
                         <span id="estadoTextoTU">Esperando...</span>
                     </div>
                 </div>
@@ -139,20 +139,21 @@
     }
 
     // ==========================================
-    // 🔹 ESTADOS / PROGRESO (igual que OVP)
+    // 🔹 ESTADOS / PROGRESO - PALETA ZEN 🌿
     // ==========================================
     function actualizarEstado(mensaje, tipo) {
         const c = document.getElementById('estadoContainerTU');
         const t = document.getElementById('estadoTextoTU');
         if (!c || !t) return;
         c.style.display = 'block'; t.textContent = mensaje;
+        // Paleta pastel zen
         const styles = {
-            'escribiendo': {bg:'#fff3cd', bc:'#ffecb5', co:'#664d03'},
-            'guardando':   {bg:'#cfe2ff', bc:'#9ec5fe', co:'#084298'},
-            'success':     {bg:'#d1e7dd', bc:'#badbcc', co:'#0f5132'},
-            'error':       {bg:'#f8d7da', bc:'#f5c2c7', co:'#842029'}
+            'escribiendo': {bg:'#fdf6e3', bc:'#e8d5a3', co:'#7a6220'},   // amarillo suave
+            'guardando':   {bg:'#e8f0fe', bc:'#a8c7fa', co:'#1a4fa0'},   // azul lavanda
+            'success':     {bg:'#e8f5f0', bc:'#86b8a6', co:'#2d4a3e'},   // verde menta
+            'error':       {bg:'#fde8eb', bc:'#d89aa3', co:'#6b2d34'}    // rosa viejo
         };
-        const s = styles[tipo] || {bg:'#e9ecef', bc:'#dee2e6', co:'#495057'};
+        const s = styles[tipo] || {bg:'#f0f7f4', bc:'#b8d8c8', co:'#2d4a3e'};
         c.style.background = s.bg; c.style.borderColor = s.bc; c.style.color = s.co;
     }
 
@@ -170,17 +171,15 @@
     }
 
     // ==========================================
-    // 🔹 LEER TRIMESTRE DE LA PÁGINA (INTERNO)
+    // 🔹 LEER TRIMESTRE DE LA PÁGINA
     // ==========================================
     function leerTrimestreInterno() {
-        // Busca el select de trimestre de educarecuador (el de "Seleccione el trimestre")
         const selects = Array.from(document.querySelectorAll('select'));
         for (const sel of selects) {
             const txt = (sel.value || '') + ' ' + (sel.options[sel.selectedIndex]?.textContent || '');
             const m = txt.toUpperCase().match(/TRIMESTRE\s*\d+/);
             if (m) return m[0];
         }
-        // Fallback: cualquier texto con TRIMESTRE N en la página
         const todo = document.body.innerText.toUpperCase();
         const m2 = todo.match(/TRIMESTRE\s*\d+/);
         return m2 ? m2[0] : '';
@@ -216,7 +215,6 @@
             alert('❌ El JSON no tiene campo "habilidades" (array)'); return;
         }
 
-        // ===== TRIMESTRE INTERNO (desde la página, no del panel) =====
         trimestreSeleccionado = leerTrimestreInterno();
         if (!trimestreSeleccionado) {
             trimestreSeleccionado = datos[0].periodo || '';
@@ -224,7 +222,6 @@
         } else {
             console.log('✅ Trimestre detectado en la página:', trimestreSeleccionado);
         }
-        // =============================================================
 
         estudiantes = datos;
         estudianteActual = 0;
@@ -237,7 +234,7 @@
         document.getElementById('btnIniciarTU').style.display = 'none';
         document.getElementById('progresoContainerTU').style.display = 'block';
         actualizarBarraProgreso(0, estudiantes.length);
-        actualizarEstado('🔐 Iniciando... Trimestre: ' + trimestreSeleccionado, 'escribiendo');
+        actualizarEstado('🌱 Iniciando... Trimestre: ' + trimestreSeleccionado, 'escribiendo');
 
         await procesarSiguienteEstudiante();
     }
@@ -249,7 +246,7 @@
         if (procesoPausado) return;
 
         if (estudianteActual >= estudiantes.length) {
-            actualizarEstado(`✅ Completado: ${estudianteActual} estudiantes`, 'success');
+            actualizarEstado(`🌿 Completado: ${estudianteActual} estudiantes`, 'success');
             finalizarImportacionTU();
             return;
         }
@@ -271,8 +268,6 @@
         btnSeleccionar.click();
         actualizarEstado(`⏳ Esperando carga de pantalla...`, 'escribiendo');
         await esperar(3000);
-
-        // Trimestre: ya está abierto en la página; solo confirmamos visualmente
         await esperar(500);
 
         const exito = await llenarHabilidades(estudiante);
@@ -419,7 +414,7 @@
         document.getElementById('btnContinuarTU').style.display = 'none';
         document.getElementById('btnFinalizarTU').style.display = 'none';
         const btn = document.getElementById('btnIniciarTU');
-        if (btn) { btn.style.display = 'block'; btn.textContent = '▶ NUEVA IMPORTACIÓN'; }
+        if (btn) { btn.style.display = 'block'; btn.textContent = '🌱 NUEVA IMPORTACIÓN'; }
         if (conRefresh) setTimeout(() => location.reload(), 1000);
     }
 
