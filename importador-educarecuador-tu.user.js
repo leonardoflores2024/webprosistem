@@ -184,6 +184,49 @@
         return m2 ? m2[0] : '';
     }
 
+// ==========================================
+// 🔹 SELECCIONAR TRIMESTRE EN LA PÁGINA
+// ==========================================
+async function seleccionarTrimestreEnPagina(trimestreObjetivo) {
+    if (!trimestreObjetivo) { console.warn('⚠️ Sin trimestre objetivo'); return false; }
+
+    // Normalizar: "TRIMESTRE 1"
+    const objetivo = trimestreObjetivo.toUpperCase().trim();
+
+    // Buscar el select cuyas OPCIONES contengan "TRIMESTRE"
+    const selects = Array.from(document.querySelectorAll('select'));
+    const selTrim = selects.find(s =>
+        Array.from(s.options).some(o => /TRIMESTRE\s*\d/.test(o.textContent.toUpperCase()))
+    );
+
+    if (!selTrim) {
+        console.error('❌ No se encontró el select de trimestre. Selects en página:', selects.length);
+        return false;
+    }
+
+    console.log('   Select de trimestre encontrado. Opciones:',
+        Array.from(selTrim.options).map(o => o.textContent.trim()));
+
+    // Buscar la opción cuyo texto contenga el número del trimestre
+    const numero = (objetivo.match(/\d+/) || [])[0];
+    const opcion = Array.from(selTrim.options).find(op => {
+        const t = op.textContent.toUpperCase();
+        return numero && t.includes('TRIMESTRE') && t.includes(numero);
+    });
+
+    if (!opcion) {
+        console.error('❌ Opción de trimestre no encontrada para:', objetivo);
+        return false;
+    }
+
+    selTrim.value = opcion.value;
+    selTrim.dispatchEvent(new Event('input',  { bubbles: true }));
+    selTrim.dispatchEvent(new Event('change', { bubbles: true }));
+    selTrim.dispatchEvent(new Event('blur',   { bubbles: true }));
+    console.log('✅ Trimestre seleccionado en página:', opcion.textContent.trim());
+    return true;
+}
+    
     // ==========================================
     // 🔹 LEER JSON DEL PORTAPAPELES
     // ==========================================
